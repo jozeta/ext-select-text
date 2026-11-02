@@ -1,6 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { prepareNeedle, findMatches, isWordChar } = require('../matcher.js');
+const {
+  prepareNeedle,
+  findMatches,
+  isWordChar,
+  contrastTextColor,
+  isValidColor,
+} = require('../matcher.js');
 
 const starts = (ms) => ms.map((m) => m.start);
 
@@ -52,6 +58,36 @@ test('respects the limit', () => {
 test('empty input returns no matches', () => {
   assert.deepEqual(findMatches('', 'abc'), []);
   assert.deepEqual(findMatches('abc', ''), []);
+});
+
+test('a whole paragraph matches regardless of case, punctuation and line breaks', () => {
+  const page =
+    'Intro. The quick (brown) fox — "jumps" over 3.5 lazy dogs?\nYes!  End.\n\n' +
+    'Later: THE QUICK (BROWN) FOX — "JUMPS"\n   OVER 3.5 LAZY\tDOGS? YES! end.';
+  const selection = '\nThe quick (brown) fox — "jumps" over\n3.5 lazy dogs? Yes! End.\n';
+  const needle = prepareNeedle(selection, 3);
+  const ms = findMatches(page, needle);
+  assert.equal(ms.length, 2);
+  assert.equal(page.slice(ms[0].start, ms[0].end).startsWith('The quick'), true);
+  assert.equal(page.slice(ms[1].start, ms[1].end).endsWith('end.'), true);
+});
+
+test('non-breaking spaces count as whitespace', () => {
+  assert.deepEqual(starts(findMatches('a b c a b', 'a b')), [0, 6]);
+});
+
+test('contrastTextColor picks readable text over the highlight', () => {
+  assert.equal(contrastTextColor('#FFFF00'), '#000000');
+  assert.equal(contrastTextColor('#ffffff'), '#000000');
+  assert.equal(contrastTextColor('#000080'), '#ffffff');
+  assert.equal(contrastTextColor('not a color'), '#000000');
+});
+
+test('isValidColor only accepts #rrggbb', () => {
+  assert.equal(isValidColor('#FFFF00'), true);
+  assert.equal(isValidColor('#fff'), false);
+  assert.equal(isValidColor('red; background: url(x)'), false);
+  assert.equal(isValidColor(undefined), false);
 });
 
 // --- Whole-word matching (depends on your isWordChar) ---

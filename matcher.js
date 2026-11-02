@@ -79,7 +79,31 @@
     return matches;
   }
 
-  const api = { prepareNeedle, findMatches, isWordChar, DEFAULT_LIMIT };
+  // Colors come from settings and end up in a stylesheet, so only a strict
+  // #rrggbb form is accepted (no CSS injection via the color value).
+  function isValidColor(value) {
+    return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+  }
+
+  // Black or white text, whichever reads better on the highlight color.
+  function contrastTextColor(hex) {
+    if (!isValidColor(hex)) return '#000000';
+    const channel = (i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+    return luminance > 0.179 ? '#000000' : '#ffffff';
+  }
+
+  const api = {
+    prepareNeedle,
+    findMatches,
+    isWordChar,
+    isValidColor,
+    contrastTextColor,
+    DEFAULT_LIMIT,
+  };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   } else {
