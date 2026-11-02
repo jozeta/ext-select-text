@@ -1,18 +1,18 @@
-// Highlights every occurrence of the current selection on the page.
-// Uses the CSS Custom Highlight API: the page DOM is never modified, apart
-// from one <style> element holding the ::highlight() color rule.
+// Highlights (1) every occurrence of the current selection and (2) every
+// watch-list entry, using the CSS Custom Highlight API. The page DOM is never
+// modified, apart from one <style> element holding the ::highlight() rules.
 (function () {
   'use strict';
 
   const M = globalThis.SelectTextMatcher;
-  if (!M || typeof CSS === 'undefined' || !CSS.highlights || typeof Highlight === 'undefined') {
+  const S = globalThis.SelectTextSettings;
+  if (!M || !S || typeof CSS === 'undefined' || !CSS.highlights || typeof Highlight === 'undefined') {
     return; // Browser without the Custom Highlight API: do nothing.
   }
 
-  const HIGHLIGHT_NAME = 'ext-select-text';
+  const SELECTION_NAME = 'ext-select-text';
   const DEBOUNCE_MS = 150;
 
-  const S = globalThis.SelectTextSettings;
   // Start with defaults; replaced by stored settings as soon as they load.
   let settings = S.normalizeSettings(S.DEFAULTS);
 
@@ -22,27 +22,32 @@
     'OPTION', 'IFRAME', 'OBJECT', 'SVG', 'CANVAS', 'VIDEO', 'AUDIO', 'HEAD',
   ]);
 
-  // ---------- Highlight style ----------
+  // ---------- Highlight styles ----------
+  // One stylesheet for every highlight we own. Colors are validated by
+  // settings.js and names are built from safe ids, so the CSS text cannot be
+  // used for injection.
 
   let styleEl = null;
-  function applyStyle() {
-    const color = M.isValidColor(settings.color) ? settings.color : '#FFFF00';
-    const css =
-      `::highlight(${HIGHLIGHT_NAME}) {` +
-      ` background-color: ${color}; color: ${M.contrastTextColor(color)}; }`;
+  let watchStyle = ''; // rules for the current watch groups
+  function writeStyles() {
+    const rule = (name, color) => {
+      const c = M.isValidColor(color) ? color : '#FFFF00';
+      return `::highlight(${name}) { background-color: ${c}; color: ${M.contrastTextColor(c)}; }`;
+    };
+    const css = rule(SELECTION_NAME, settings.color) + '\n' + watchStyle;
     if (!styleEl) {
       styleEl = document.createElement('style');
       styleEl.dataset.extSelectText = '';
       (document.head || document.documentElement).appendChild(styleEl);
     }
-    styleEl.textContent = css; // textContent, never innerHTML
+    if (styleEl.textContent !== css) styleEl.textContent = css; // never innerHTML
   }
 
   // ---------- Page text index ----------
-  // The visible text of the page is joined into one string so a selection
-  // spanning several elements (e.g. "a <b>very</b> long sentence") matches.
-  // A "\n" separator is inserted at <br> and between different block
-  // elements, mirroring the line breaks that selection.toString() produces.
+  // The visible text of the page is joined into one string so text spanning
+  // several elements (e.g. "a <b>very</b> long sentence") matches. A "\n"
+  // separator is inserted at <br> and between different block elements,
+  // mirroring the line breaks that selection.toString() produces.
 
   function buildIndex(root) {
     const parts = [];
@@ -116,11 +121,26 @@
     return { node: entry.node, offset: offset - entry.start };
   }
 
-  // ---------- Highlighting ----------
-
-  function clear() {
-    CSS.highlights.delete(HIGHLIGHT_NAME);
+  // Matches -> Ranges. Needles are trimmed, so start and end-1 always fall
+  // inside text nodes, never on an inserted separator.
+  function toRanges(index, matches) {
+    return matches.map(({ start, end }) => {
+      const a = locate(index.nodes, start, false);
+      const b = locate(index.nodes, end, true);
+      const range = new Range();
+      range.setStart(a.node, a.offset);
+      range.setEnd(b.node, b.offset);
+      return range;
+    });
   }
+
+  function currentIndex() {
+    if (!document.body) return null;
+    const index = buildIndex(document.body);
+    return index.nodes.length ? index : null;
+  }
+
+  // ---------- Selection highlighting ----------
 
   function selectionIsEditable(sel) {
     const el = sel.anchorNode && (sel.anchorNode.nodeType === Node.ELEMENT_NODE
@@ -129,61 +149,87 @@
     return !!(el && el.closest('input, textarea, [contenteditable=""], [contenteditable="true"]'));
   }
 
-  function update() {
+  function clearSelectionHighlight() {
+    CSS.highlights.delete(SELECTION_NAME);
+  }
+
+  function updateSelection() {
     const sel = document.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0 || selectionIsEditable(sel)) {
-      clear();
+      clearSelectionHighlight();
       return;
     }
     const needle = M.prepareNeedle(sel.toString(), settings.minLength);
-    if (!needle || !document.body) {
-      clear();
+    const index = needle && currentIndex();
+    if (!index) {
+      clearSelectionHighlight();
       return;
     }
-
-    const { text, nodes } = buildIndex(document.body);
-    if (!nodes.length) {
-      clear();
-      return;
-    }
-    const matches = M.findMatches(text, needle, {
+    const ranges = toRanges(index, M.findMatches(index.text, needle, {
       caseSensitive: settings.caseSensitive,
       wholeWord: settings.wholeWord,
-    });
-
-    const ranges = [];
-    for (const { start, end } of matches) {
-      // The needle is trimmed, so start and end-1 always fall inside text
-      // nodes, never on an inserted separator.
-      const a = locate(nodes, start, false);
-      const b = locate(nodes, end, true);
-      const range = new Range();
-      range.setStart(a.node, a.offset);
-      range.setEnd(b.node, b.offset);
-      ranges.push(range);
-    }
-
+    }));
     if (!ranges.length) {
-      clear();
+      clearSelectionHighlight();
       return;
     }
-    applyStyle();
-    CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(...ranges));
+    writeStyles();
+    const highlight = new Highlight(...ranges);
+    highlight.priority = 1; // draw the selection on top of watch-list highlights
+    CSS.highlights.set(SELECTION_NAME, highlight);
   }
+
+  // ---------- Watch list highlighting ----------
+
+  let watchNames = new Set(); // highlight names currently registered by us
+
+  function updateWatchList() {
+    const groups = S.watchGroups(settings);
+    const index = groups.length ? currentIndex() : null;
+    const nextNames = new Set();
+    const rules = [];
+
+    if (index) {
+      for (const group of groups) {
+        const ranges = [];
+        for (const entry of group.entries) {
+          const needle = M.prepareNeedle(entry.text, 1);
+          if (!needle) continue;
+          const matches = M.findMatches(index.text, needle, {
+            caseSensitive: entry.caseSensitive,
+            wholeWord: entry.wholeWord,
+          });
+          ranges.push(...toRanges(index, matches));
+        }
+        if (!ranges.length) continue;
+        CSS.highlights.set(group.name, new Highlight(...ranges));
+        nextNames.add(group.name);
+        rules.push(`::highlight(${group.name}) { background-color: ${group.color}; ` +
+          `color: ${M.contrastTextColor(group.color)}; }`);
+      }
+    }
+
+    for (const name of watchNames) {
+      if (!nextNames.has(name)) CSS.highlights.delete(name);
+    }
+    watchNames = nextNames;
+    watchStyle = rules.join('\n');
+    if (nextNames.size || styleEl) writeStyles();
+  }
+
+  // ---------- Wiring ----------
 
   let timer = null;
   document.addEventListener('selectionchange', () => {
     clearTimeout(timer);
-    timer = setTimeout(update, DEBOUNCE_MS);
+    timer = setTimeout(updateSelection, DEBOUNCE_MS);
   });
-
-  // ---------- Settings ----------
 
   function loadSettings() {
     chrome.storage.sync.get(S.DEFAULTS).then((raw) => {
       settings = S.normalizeSettings(raw);
-      if (styleEl) applyStyle();
-      update(); // re-apply to the current selection with the new settings
+      updateWatchList();
+      updateSelection(); // re-apply to the current selection with the new settings
     }).catch(() => { /* extension reloaded or storage unavailable: keep defaults */ });
   }
 

@@ -4,6 +4,9 @@ All notable changes to ext-select-text are listed here, newest first.
 
 ## [Unreleased]
 
+- Watch list: add words or sentences in the popup and they are highlighted automatically on every
+  website. Each entry has its own case-sensitive and whole-words switches; use one color for all
+  entries (default orange) or a custom color per entry.
 - Settings popup (toolbar icon, also the options page): highlight color, minimum characters,
   case-sensitive and whole words only. Changes apply to open tabs immediately.
 - Selecting text highlights every matching occurrence on the page, including whole sentences and
