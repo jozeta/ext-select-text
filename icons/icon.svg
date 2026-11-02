@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Reflection mark: a line of text with one highlighted word above a
+       horizon, and that word reflected (rippled) in the water below. -->
+  <rect width="128" height="128" rx="28" fill="#3D6B8C"/>
+  <rect x="24" y="30" width="80" height="10" rx="5" fill="#F6F7F5" opacity="0.45"/>
+  <rect x="24" y="50" width="22" height="16" rx="4" fill="#F6F7F5" opacity="0.45"/>
+  <rect x="52" y="48" width="52" height="20" rx="5" fill="#F2D64B"/>
+  <rect x="16" y="78" width="96" height="3" rx="1.5" fill="#F6F7F5" opacity="0.6"/>
+  <rect x="56" y="89" width="44" height="7" rx="3.5" fill="#F2D64B" opacity="0.6"/>
+  <rect x="62" y="101" width="30" height="5" rx="2.5" fill="#F2D64B" opacity="0.35"/>
+</svg>

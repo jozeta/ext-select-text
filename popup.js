@@ -22,10 +22,10 @@
   }
 
   let statusTimer = null;
-  function flash(message) {
+  function flash(message, ms = 1500) {
     status.textContent = message;
     clearTimeout(statusTimer);
-    statusTimer = setTimeout(() => { status.textContent = ''; }, 1500);
+    statusTimer = setTimeout(() => { status.textContent = ''; }, ms);
   }
 
   // Writes only the keys in `partial` (validated). Writing everything from a
@@ -38,7 +38,7 @@
       await chrome.storage.sync.set(toWrite);
       flash('Saved');
     } catch (err) {
-      flash('Could not save');
+      flash('Not saved. Try again.', 4000);
       console.error(err);
     }
     return next;
@@ -74,7 +74,7 @@
   // The popup holds the list in memory and writes the whole list on each
   // change; a single popup issues writes in order, so the last one wins.
 
-  const { newEntryId, ENTRY_PALETTE, MAX_ENTRIES } = globalThis.SelectTextSettings;
+  const { newEntryId, nextEntryColor, MAX_ENTRIES } = globalThis.SelectTextSettings;
   const listEl = $('watchList');
   const emptyEl = $('emptyList');
   const newText = $('newText');
@@ -90,17 +90,28 @@
       return true;
     } catch (err) {
       // Most likely the storage.sync quota (about 8 KB for the whole list).
-      flash('Could not save: list too large?');
+      flash('Not saved: the list is over the sync limit. Remove an entry.', 6000);
       console.error(err);
       return false;
     }
   }
 
-  function toggleButton(label, title, pressed, onToggle) {
+  function icon(name) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'icon');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', `#i-${name}`);
+    svg.append(use);
+    return svg;
+  }
+
+  function toggleButton(key, iconName, title, pressed, onToggle) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'toggle';
-    b.textContent = label;
+    b.className = 'icon-button';
+    b.dataset.toggle = key;
+    b.append(icon(iconName));
     b.title = title;
     b.setAttribute('aria-label', title);
     b.setAttribute('aria-pressed', String(pressed));
@@ -118,17 +129,20 @@
   }
 
   function renderWatch() {
-    listEl.classList.toggle('single', watchColorMode === 'single');
-    watchColor.hidden = watchColorMode !== 'single';
+    const single = watchColorMode === 'single';
+    watchColor.hidden = !single;
     for (const r of modeRadios) r.checked = r.value === watchColorMode;
     emptyEl.hidden = watchList.length > 0;
 
     listEl.replaceChildren(...watchList.map((entry) => {
       const li = document.createElement('li');
 
+      // In "one color" mode the swatch shows the shared color, read-only.
       const color = document.createElement('input');
       color.type = 'color';
-      color.value = entry.color.toLowerCase();
+      color.className = 'swatch';
+      color.value = (single ? watchColor.value : entry.color).toLowerCase();
+      color.disabled = single;
       color.setAttribute('aria-label', `Color for ${entry.text}`);
       color.addEventListener('change', () => updateEntry(entry.id, { color: color.value }));
 
@@ -139,8 +153,9 @@
 
       const remove = document.createElement('button');
       remove.type = 'button';
-      remove.className = 'remove';
-      remove.textContent = '×';
+      remove.className = 'icon-button remove';
+      remove.dataset.action = 'remove';
+      remove.append(icon('close'));
       remove.title = `Remove "${entry.text}"`;
       remove.setAttribute('aria-label', remove.title);
       remove.addEventListener('click', () => {
@@ -152,9 +167,9 @@
       li.append(
         color,
         text,
-        toggleButton('Aa', 'Case-sensitive', entry.caseSensitive,
+        toggleButton('caseSensitive', 'case', 'Match case', entry.caseSensitive,
           (v) => updateEntry(entry.id, { caseSensitive: v })),
-        toggleButton('W', 'Whole words only', entry.wholeWord,
+        toggleButton('wholeWord', 'word', 'Whole words only', entry.wholeWord,
           (v) => updateEntry(entry.id, { wholeWord: v })),
         remove,
       );
@@ -167,7 +182,7 @@
     const text = newText.value.trim();
     if (!text) return;
     if (watchList.some((e) => e.text.toLowerCase() === text.toLowerCase())) {
-      flash('Already in the list');
+      flash('Already on the list');
       return;
     }
     if (watchList.length >= MAX_ENTRIES) {
@@ -180,7 +195,7 @@
         text,
         caseSensitive: false,
         wholeWord: false,
-        color: ENTRY_PALETTE[watchList.length % ENTRY_PALETTE.length],
+        color: nextEntryColor(watchList),
       }],
     }).watchList[0];
     const previous = watchList;
@@ -202,7 +217,10 @@
     });
   }
 
-  watchColor.addEventListener('change', () => save({ watchColor: watchColor.value }));
+  watchColor.addEventListener('change', () => {
+    save({ watchColor: watchColor.value });
+    renderWatch(); // row swatches mirror the shared color
+  });
 
   chrome.storage.sync.get(DEFAULTS).then((raw) => {
     const s = normalizeSettings(raw);

@@ -103,3 +103,26 @@ test('watch list entries are validated', () => {
 test('unknown color mode falls back to single', () => {
   assert.equal(normalizeSettings({ watchColorMode: 'rainbow' }).watchColorMode, 'single');
 });
+
+test('nextEntryColor picks the first unused palette color', () => {
+  const { nextEntryColor, ENTRY_PALETTE } = require('../settings.js');
+  assert.equal(nextEntryColor([]), ENTRY_PALETTE[0]);
+  assert.equal(nextEntryColor([{ color: ENTRY_PALETTE[0].toLowerCase() }]), ENTRY_PALETTE[1]);
+  // a gap left by a removed entry is reused
+  assert.equal(nextEntryColor([{ color: ENTRY_PALETTE[1] }, { color: ENTRY_PALETTE[2] }]), ENTRY_PALETTE[0]);
+  // all used: cycles instead of failing
+  const all = ENTRY_PALETTE.map((color) => ({ color }));
+  assert.ok(ENTRY_PALETTE.includes(nextEntryColor(all)));
+});
+
+test('entry palette keeps black text readable (contrast >= 7:1)', () => {
+  const { ENTRY_PALETTE } = require('../settings.js');
+  const { contrastTextColor } = require('../matcher.js');
+  const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  for (const c of ENTRY_PALETTE) {
+    assert.equal(contrastTextColor(c), '#000000', c);
+    assert.ok((lum(c) + 0.05) / 0.05 >= 7, `${c} contrast ${((lum(c) + 0.05) / 0.05).toFixed(2)}`);
+  }
+});
