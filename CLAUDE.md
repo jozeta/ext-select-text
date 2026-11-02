@@ -159,4 +159,4 @@ highlight style option (underline/outline), Edge testing, store packaging, e2e i
 - Treat page content as untrusted: never use `innerHTML`/`eval` with it.
 - Add or update tests with every behaviour change, and keep CI green.
 - Record user-visible changes under "Unreleased" in `CHANGELOG.md`.
-- There is no GitHub remote yet. Don't push or create repos unless asked.
+- Remote: private repo `jozeta/ext-select-text` (main). Don't push unless asked.
