@@ -1,16 +1,19 @@
 {
   "manifest_version": 3,
   "name": "Select Text Highlighter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Select text on a page and every matching occurrence is highlighted.",
-  "minimum_chrome_version": "105",
+  "minimum_chrome_version": "110",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "permissions": ["storage"],
+  "permissions": ["storage", "contextMenus"],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_title": "Select Text Highlighter settings",
     "default_popup": "popup.html",
@@ -23,11 +26,23 @@
     "page": "popup.html",
     "open_in_tab": false
   },
+  "commands": {
+    "next-match": {
+      "suggested_key": { "default": "Alt+Shift+Down" },
+      "description": "Jump to the next match"
+    },
+    "previous-match": {
+      "suggested_key": { "default": "Alt+Shift+Up" },
+      "description": "Jump to the previous match"
+    }
+  },
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
       "js": ["matcher.js", "settings.js", "scheduler.js", "content.js"],
-      "run_at": "document_idle"
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_origin_as_fallback": true
     }
   ]
 }

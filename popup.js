@@ -1,10 +1,14 @@
 // Settings popup (also used as the options page).
 // Every change is validated and saved straight to chrome.storage.sync;
-// content scripts pick it up through storage.onChanged.
+// content scripts pick it up through storage.onChanged. The popup also
+// listens to storage changes, so it stays current when the context menu or
+// another settings window changes something.
 (function () {
   'use strict';
 
-  const { DEFAULTS, normalizeSettings } = globalThis.SelectTextSettings;
+  const S = globalThis.SelectTextSettings;
+  const M = globalThis.SelectTextMatcher;
+  const { DEFAULTS, normalizeSettings } = S;
   const $ = (id) => document.getElementById(id);
   const fields = {
     color: $('color'),
@@ -13,13 +17,7 @@
     wholeWord: $('wholeWord'),
   };
   const status = $('status');
-
-  function render(s) {
-    fields.color.value = s.color.toLowerCase();
-    fields.minLength.value = String(s.minLength);
-    fields.caseSensitive.checked = s.caseSensitive;
-    fields.wholeWord.checked = s.wholeWord;
-  }
+  let settings = normalizeSettings(DEFAULTS);
 
   let statusTimer = null;
   function flash(message, ms = 1500) {
@@ -30,71 +28,23 @@
 
   // Writes only the keys in `partial` (validated). Writing everything from a
   // read-modify-write would let two quick changes overwrite each other.
-  async function save(partial) {
-    const next = normalizeSettings({ ...DEFAULTS, ...partial });
+  async function save(partial, failMessage = 'Not saved. Try again.') {
+    const next = normalizeSettings({ ...settings, ...partial });
     const toWrite = {};
     for (const key of Object.keys(partial)) toWrite[key] = next[key];
     try {
       await chrome.storage.sync.set(toWrite);
+      settings = { ...settings, ...toWrite };
       flash('Saved');
+      return next;
     } catch (err) {
-      flash('Not saved. Try again.', 4000);
+      flash(failMessage, 5000);
       console.error(err);
-    }
-    return next;
-  }
-
-  // Color: 'change' fires once the picker closes, which keeps us well under
-  // the storage.sync write quota (dragging fires hundreds of 'input' events).
-  fields.color.addEventListener('change', () => save({ color: fields.color.value }));
-
-  // Number: save on change (blur / Enter / arrows), then show the clamped value.
-  fields.minLength.addEventListener('change', async () => {
-    const next = await save({ minLength: Number(fields.minLength.value) });
-    fields.minLength.value = String(next.minLength);
-  });
-
-  fields.caseSensitive.addEventListener('change', () =>
-    save({ caseSensitive: fields.caseSensitive.checked }));
-  fields.wholeWord.addEventListener('change', () =>
-    save({ wholeWord: fields.wholeWord.checked }));
-
-  $('reset').addEventListener('click', async () => {
-    const d = normalizeSettings(DEFAULTS);
-    await save({
-      color: d.color,
-      minLength: d.minLength,
-      caseSensitive: d.caseSensitive,
-      wholeWord: d.wholeWord,
-    });
-    render(d);
-  });
-
-  // ---------- Watch list ----------
-  // The popup holds the list in memory and writes the whole list on each
-  // change; a single popup issues writes in order, so the last one wins.
-
-  const { newEntryId, nextEntryColor, MAX_ENTRIES } = globalThis.SelectTextSettings;
-  const listEl = $('watchList');
-  const emptyEl = $('emptyList');
-  const newText = $('newText');
-  const watchColor = $('watchColor');
-  const modeRadios = document.querySelectorAll('input[name="watchColorMode"]');
-  let watchList = [];
-  let watchColorMode = 'single';
-
-  async function saveWatch(partial) {
-    try {
-      await chrome.storage.sync.set(partial);
-      flash('Saved');
-      return true;
-    } catch (err) {
-      // Most likely the storage.sync quota (about 8 KB for the whole list).
-      flash('Not saved: the list is over the sync limit. Remove an entry.', 6000);
-      console.error(err);
-      return false;
+      return null;
     }
   }
+  const saveWatch = (watchList) =>
+    save({ watchList }, 'Not saved: the list is over the sync limit. Remove an entry.');
 
   function icon(name) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -106,6 +56,120 @@
     return svg;
   }
 
+  // ---------- On / off and this site ----------
+
+  const main = document.querySelector('main');
+  const enabled = $('enabled');
+  const siteSection = $('siteSection');
+  const siteEnabled = $('siteEnabled');
+  const siteLabel = $('siteLabel');
+  let page = { tabId: null, host: null, selection: '' };
+
+  function renderPower() {
+    enabled.checked = settings.enabled;
+    main.classList.toggle('paused', !settings.enabled);
+    $('tagline').textContent = settings.enabled
+      ? 'Shows every match on the page.'
+      : 'Paused. Nothing is highlighted.';
+  }
+
+  function renderSite() {
+    if (!page.host) {
+      siteSection.classList.add('unavailable');
+      siteLabel.textContent = 'Not available on this page';
+      siteEnabled.disabled = true;
+      siteEnabled.checked = false;
+    } else {
+      siteSection.classList.remove('unavailable');
+      siteLabel.textContent = `Highlight on ${page.host}`;
+      siteEnabled.disabled = false;
+      siteEnabled.checked = !S.isSiteExcluded(page.host, settings.excludedSites);
+    }
+
+    const list = settings.excludedSites;
+    const details = $('excludedDetails');
+    details.hidden = list.length === 0;
+    $('excludedSummary').textContent = `Excluded sites (${list.length})`;
+    $('excludedList').replaceChildren(...list.map((site) => {
+      const li = document.createElement('li');
+      const name = document.createElement('span');
+      name.textContent = site;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'icon-button';
+      remove.dataset.action = 'unexclude';
+      remove.title = `Highlight on ${site} again`;
+      remove.setAttribute('aria-label', remove.title);
+      remove.append(icon('close'));
+      remove.addEventListener('click', async () => {
+        await save({ excludedSites: settings.excludedSites.filter((s) => s !== site) });
+        renderSite();
+      });
+      li.append(name, remove);
+      return li;
+    }));
+  }
+
+  enabled.addEventListener('change', async () => {
+    await save({ enabled: enabled.checked });
+    renderPower();
+  });
+
+  siteEnabled.addEventListener('change', async () => {
+    if (!page.host) return;
+    const host = page.host;
+    const covering = (s) => host === s || host.endsWith(`.${s}`);
+    const excludedSites = siteEnabled.checked
+      ? settings.excludedSites.filter((s) => !covering(s)) // also lifts a parent-domain exclusion
+      : [...settings.excludedSites, host];
+    await save({ excludedSites });
+    renderSite();
+  });
+
+  // ---------- Selection settings ----------
+
+  function renderSelection() {
+    fields.color.value = settings.color.toLowerCase();
+    fields.minLength.value = String(settings.minLength);
+    fields.caseSensitive.checked = settings.caseSensitive;
+    fields.wholeWord.checked = settings.wholeWord;
+  }
+
+  // Color: 'change' fires once the picker closes, which keeps us well under
+  // the storage.sync write quota (dragging fires hundreds of 'input' events).
+  fields.color.addEventListener('change', () => save({ color: fields.color.value }));
+
+  // Number: save on change (blur / Enter / arrows), then show the clamped value.
+  fields.minLength.addEventListener('change', async () => {
+    const next = await save({ minLength: Number(fields.minLength.value) });
+    if (next) fields.minLength.value = String(next.minLength);
+  });
+
+  fields.caseSensitive.addEventListener('change', () =>
+    save({ caseSensitive: fields.caseSensitive.checked }));
+  fields.wholeWord.addEventListener('change', () =>
+    save({ wholeWord: fields.wholeWord.checked }));
+
+  $('reset').addEventListener('click', async () => {
+    await save({
+      color: DEFAULTS.color,
+      minLength: DEFAULTS.minLength,
+      caseSensitive: DEFAULTS.caseSensitive,
+      wholeWord: DEFAULTS.wholeWord,
+    });
+    renderSelection();
+  });
+
+  // ---------- Watch list ----------
+  // The popup writes the whole list on each change; a single popup issues
+  // writes in order, so the last one wins.
+
+  const listEl = $('watchList');
+  const emptyEl = $('emptyList');
+  const newText = $('newText');
+  const watchColor = $('watchColor');
+  const modeRadios = document.querySelectorAll('input[name="watchColorMode"]');
+
   function toggleButton(key, iconName, title, pressed, onToggle) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -115,33 +179,48 @@
     b.title = title;
     b.setAttribute('aria-label', title);
     b.setAttribute('aria-pressed', String(pressed));
-    b.addEventListener('click', () => {
-      const next = b.getAttribute('aria-pressed') !== 'true';
-      b.setAttribute('aria-pressed', String(next));
-      onToggle(next);
-    });
+    b.addEventListener('click', () => onToggle(b.getAttribute('aria-pressed') !== 'true'));
     return b;
   }
 
-  function updateEntry(id, changes) {
-    watchList = watchList.map((e) => (e.id === id ? { ...e, ...changes } : e));
-    saveWatch({ watchList });
+  async function updateEntry(id, changes) {
+    const watchList = settings.watchList.map((e) => (e.id === id ? { ...e, ...changes } : e));
+    await saveWatch(watchList);
+    renderWatch();
+    const entry = watchList.find((e) => e.id === id);
+    const error = entry && entry.regex ? M.regexError(entry.text) : null;
+    if (error) flash(`Pattern not valid: ${error}`, 5000);
   }
 
   function renderWatch() {
-    const single = watchColorMode === 'single';
+    const single = settings.watchColorMode === 'single';
+    watchColor.value = settings.watchColor.toLowerCase();
     watchColor.hidden = !single;
-    for (const r of modeRadios) r.checked = r.value === watchColorMode;
-    emptyEl.hidden = watchList.length > 0;
+    for (const r of modeRadios) r.checked = r.value === settings.watchColorMode;
+    emptyEl.hidden = settings.watchList.length > 0;
 
-    listEl.replaceChildren(...watchList.map((entry) => {
+    listEl.replaceChildren(...settings.watchList.map((entry) => {
       const li = document.createElement('li');
+      const error = entry.regex ? M.regexError(entry.text) : null;
+      li.classList.toggle('off', !entry.enabled);
+      li.classList.toggle('regex', entry.regex);
+      li.classList.toggle('invalid', !!error);
+
+      const on = document.createElement('input');
+      on.type = 'checkbox';
+      on.className = 'switch small';
+      on.setAttribute('role', 'switch');
+      on.dataset.toggle = 'enabled';
+      on.checked = entry.enabled;
+      on.setAttribute('aria-label', `Highlight "${entry.text}"`);
+      on.title = entry.enabled ? 'On' : 'Off';
+      on.addEventListener('change', () => updateEntry(entry.id, { enabled: on.checked }));
 
       // In "one color" mode the swatch shows the shared color, read-only.
       const color = document.createElement('input');
       color.type = 'color';
       color.className = 'swatch';
-      color.value = (single ? watchColor.value : entry.color).toLowerCase();
+      color.value = (single ? settings.watchColor : entry.color).toLowerCase();
       color.disabled = single;
       color.setAttribute('aria-label', `Color for ${entry.text}`);
       color.addEventListener('change', () => updateEntry(entry.id, { color: color.value }));
@@ -149,7 +228,8 @@
       const text = document.createElement('span');
       text.className = 'text';
       text.textContent = entry.text; // textContent: entries are user text
-      text.title = entry.text;
+      text.title = error ? `Pattern not valid: ${error}` : entry.text;
+      if (error) text.setAttribute('aria-invalid', 'true');
 
       const remove = document.createElement('button');
       remove.type = 'button';
@@ -158,15 +238,17 @@
       remove.append(icon('close'));
       remove.title = `Remove "${entry.text}"`;
       remove.setAttribute('aria-label', remove.title);
-      remove.addEventListener('click', () => {
-        watchList = watchList.filter((e) => e.id !== entry.id);
+      remove.addEventListener('click', async () => {
+        await saveWatch(settings.watchList.filter((e) => e.id !== entry.id));
         renderWatch();
-        saveWatch({ watchList });
       });
 
       li.append(
+        on,
         color,
         text,
+        toggleButton('regex', 'regex', 'Pattern (regular expression)', entry.regex,
+          (v) => updateEntry(entry.id, { regex: v })),
         toggleButton('caseSensitive', 'case', 'Match case', entry.caseSensitive,
           (v) => updateEntry(entry.id, { caseSensitive: v })),
         toggleButton('wholeWord', 'word', 'Whole words only', entry.wholeWord,
@@ -177,57 +259,95 @@
     }));
   }
 
+  const ADD_ERRORS = {
+    empty: 'Type a word or sentence first',
+    duplicate: 'Already on the list',
+    full: `The list is full (${S.MAX_ENTRIES} entries)`,
+  };
+
+  async function addText(text) {
+    const result = S.addWatchEntry(settings, text);
+    if (result.error) {
+      flash(ADD_ERRORS[result.error]);
+      return false;
+    }
+    const ok = await saveWatch(result.watchList);
+    renderWatch();
+    return !!ok;
+  }
+
   $('addForm').addEventListener('submit', async (event) => {
     event.preventDefault();
-    const text = newText.value.trim();
-    if (!text) return;
-    if (watchList.some((e) => e.text.toLowerCase() === text.toLowerCase())) {
-      flash('Already on the list');
-      return;
+    if (await addText(newText.value)) newText.value = ''; // on failure, keep what was typed
+  });
+
+  const addSelection = $('addSelection');
+  function renderAddSelection() {
+    addSelection.hidden = !page.selection;
+    $('selectionPreview').textContent = page.selection;
+    addSelection.title = page.selection ? `Add "${page.selection}" to the watch list` : '';
+  }
+  addSelection.addEventListener('click', async () => {
+    if (await addText(page.selection)) {
+      page.selection = '';
+      renderAddSelection();
     }
-    if (watchList.length >= MAX_ENTRIES) {
-      flash(`At most ${MAX_ENTRIES} entries`);
-      return;
-    }
-    const entry = normalizeSettings({
-      watchList: [{
-        id: newEntryId(),
-        text,
-        caseSensitive: false,
-        wholeWord: false,
-        color: nextEntryColor(watchList),
-      }],
-    }).watchList[0];
-    const previous = watchList;
-    watchList = [...watchList, entry];
-    if (await saveWatch({ watchList })) {
-      newText.value = '';
-    } else {
-      watchList = previous; // keep the typed text so nothing is lost
-    }
-    renderWatch();
   });
 
   for (const r of modeRadios) {
-    r.addEventListener('change', () => {
+    r.addEventListener('change', async () => {
       if (!r.checked) return;
-      watchColorMode = r.value === 'perEntry' ? 'perEntry' : 'single';
+      await save({ watchColorMode: r.value === 'perEntry' ? 'perEntry' : 'single' });
       renderWatch();
-      saveWatch({ watchColorMode });
     });
   }
 
-  watchColor.addEventListener('change', () => {
-    save({ watchColor: watchColor.value });
+  watchColor.addEventListener('change', async () => {
+    await save({ watchColor: watchColor.value });
     renderWatch(); // row swatches mirror the shared color
   });
 
-  chrome.storage.sync.get(DEFAULTS).then((raw) => {
-    const s = normalizeSettings(raw);
-    render(s);
-    watchList = s.watchList;
-    watchColorMode = s.watchColorMode;
-    watchColor.value = s.watchColor.toLowerCase();
+  // ---------- Startup ----------
+
+  function renderAll() {
+    renderPower();
+    renderSite();
+    renderSelection();
     renderWatch();
+    renderAddSelection();
+  }
+
+  async function loadSettings() {
+    settings = normalizeSettings(await chrome.storage.sync.get(DEFAULTS));
+  }
+
+  // Ask the page (its content script) for its host and current selection.
+  // `?tabId=` lets the end-to-end tests point the popup at a tab.
+  async function loadPage() {
+    try {
+      const param = Number(new URLSearchParams(location.search).get('tabId'));
+      let tabId = Number.isInteger(param) && param > 0 ? param : null;
+      if (tabId === null) {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        tabId = tab ? tab.id : null;
+      }
+      if (tabId === null) return;
+      const info = await chrome.tabs.sendMessage(tabId, { type: 'pageInfo' }, { frameId: 0 });
+      page = {
+        tabId,
+        host: S.normalizeHost(info && info.host),
+        selection: info && typeof info.selection === 'string' ? info.selection : '',
+      };
+    } catch {
+      // No content script here (chrome:// pages, the Web Store, PDFs): page stays empty.
+    }
+  }
+
+  chrome.storage.onChanged.addListener(async (_changes, area) => {
+    if (area !== 'sync') return;
+    await loadSettings();
+    renderAll();
   });
+
+  Promise.all([loadSettings(), loadPage()]).then(renderAll);
 })();
