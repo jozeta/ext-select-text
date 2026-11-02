@@ -22,5 +22,7 @@ jobs:
           files=$(git ls-files '*.js' '*.mjs')
           if [ -z "$files" ]; then echo "No JavaScript files yet."; exit 0; fi
           for f in $files; do node --check "$f"; done
+      - name: Unit tests
+        run: node --test
       - name: Validate JSON
         run: for f in $(git ls-files '*.json'); do python3 -m json.tool "$f" > /dev/null || exit 1; done
