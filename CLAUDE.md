@@ -4,31 +4,75 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-This is a web extention that let the user select text on a webpage and all texts that is equlal to the selection will be highlighted
+A Chrome and Edge extension (Manifest V3, one build for both). When the user selects text on a
+page, every other occurrence of that text on the page is highlighted. Reference extension:
+[Selection Highlighter](https://chromewebstore.google.com/detail/selection-highlighter/nepmkgohgoagfgcoegjaggacodcpdibj).
 
-Project type: Chrome extension (Manifest V3). Created 2026-11-02; nothing is built yet. **Keep this file up to date** as the
-project takes shape: replace the starter sections below with the real commands, architecture and
-rules once they exist.
+Created 2026-11-02. v1 plan agreed; implementation not started. **Keep this file up to date** as the
+code lands.
 
 ## Commands
 
 ```sh
-chrome://extensions → Developer mode → Load unpacked → this folder
+chrome://extensions (or edge://extensions) → Developer mode → Load unpacked → this folder
 # After edits: click Reload on the extension card, then refresh the page you test on.
+node --test                  # unit tests (tests/*.test.js)
 ```
 
-Tests: No tests yet. CI syntax-checks every .js file with `node --check`.
+CI (`.github/workflows/ci.yml`) runs `node --check` on every .js file, validates JSON, and
+should also run `node --test` once tests exist (add that step in build step 1).
 
-## Layout
+## Tech choices
 
-- `manifest.json`: Manifest V3 (request the fewest permissions possible)
-- `background.js` (service worker), `content.js`, `popup.html` / `options.html` as needed
+- Plain JavaScript. No build step, no dependencies, no bundler, no TypeScript.
+- Highlighting uses the **CSS Custom Highlight API** (`CSS.highlights`, `::highlight()`), so the
+  page DOM is never modified. Do not wrap matches in elements.
+- Settings live in `chrome.storage.sync`. The content script listens to `storage.onChanged` so
+  changes apply to open tabs without a reload.
+- Permissions: `storage`, plus a content script on `<all_urls>`. Don't add others without asking.
+- No network requests, analytics or remote code.
+
+## Layout (planned)
+
+- `manifest.json`: MV3 manifest. Popup and `options_ui` both point at `popup.html`.
+- `matcher.js`: pure function(s) that find match offsets in a string. No DOM, no `chrome.*`, so it
+  runs in Node tests. Loaded as a content script before `content.js`.
+- `content.js`: listens for `selectionchange` (debounced ~150 ms), walks the page's text nodes,
+  uses `matcher.js`, and builds `Range`s into a named highlight.
+- `popup.html`, `popup.js`, `popup.css`: the settings UI.
+- `tests/matcher.test.js`: `node:test` tests for the matcher.
+
+## Behaviour (v1)
+
+| Setting            | Storage key     | Default   |
+| ------------------ | --------------- | --------- |
+| Highlight color    | `color`         | `#FFFF00` |
+| Minimum characters | `minLength`     | `3`       |
+| Case-sensitive     | `caseSensitive` | `false`   |
+| Whole words only   | `wholeWord`     | `false`   |
+
+- The selection is trimmed. Whitespace-only selections, or ones shorter than `minLength`, clear
+  all highlights.
+- The selected text itself is highlighted along with the other matches.
+- At most ~1000 highlights per page, to keep large pages responsive.
+- Skip text in `<script>`, `<style>`, `<noscript>`, `<textarea>`, `<input>` and hidden elements.
+- Out of scope for v1: input/textarea contents, cross-origin iframes, PDFs and `chrome://` pages, a
+  match counter, keyboard shortcuts, an on/off switch.
+
+## Build order
+
+1. `matcher.js` with tests, plus the `node --test` step in CI
+2. `content.js` with hard-coded defaults
+3. Settings popup and storage
+4. Live updates when settings change
+5. README screenshots, CHANGELOG
 
 ## Working agreements
 
 - Plan before building: agree on goals, scope and tech choices first, then implement in small,
   tested steps.
 - Never commit secrets. `.env` files are gitignored; commit only `.env.example` with placeholders.
-- Add or update tests with every behaviour change, and keep CI (`.github/workflows/ci.yml`) green.
+- Treat page content as untrusted: never use `innerHTML`/`eval` with it.
+- Add or update tests with every behaviour change, and keep CI green.
 - Record user-visible changes under "Unreleased" in `CHANGELOG.md`.
 - There is no GitHub remote yet. Don't push or create repos unless asked.
