@@ -12,13 +12,9 @@
   const HIGHLIGHT_NAME = 'ext-select-text';
   const DEBOUNCE_MS = 150;
 
-  // Step 2: hard-coded defaults. Step 3 loads these from chrome.storage.sync.
-  const settings = {
-    color: '#FFFF00',
-    minLength: 3,
-    caseSensitive: false,
-    wholeWord: false,
-  };
+  const S = globalThis.SelectTextSettings;
+  // Start with defaults; replaced by stored settings as soon as they load.
+  let settings = S.normalizeSettings(S.DEFAULTS);
 
   // Elements whose text is never searched (and whose subtree is skipped).
   const SKIP_TAGS = new Set([
@@ -180,4 +176,21 @@
     clearTimeout(timer);
     timer = setTimeout(update, DEBOUNCE_MS);
   });
+
+  // ---------- Settings ----------
+
+  function loadSettings() {
+    chrome.storage.sync.get(S.DEFAULTS).then((raw) => {
+      settings = S.normalizeSettings(raw);
+      if (styleEl) applyStyle();
+      update(); // re-apply to the current selection with the new settings
+    }).catch(() => { /* extension reloaded or storage unavailable: keep defaults */ });
+  }
+
+  if (globalThis.chrome && chrome.storage) {
+    loadSettings();
+    chrome.storage.onChanged.addListener((_changes, area) => {
+      if (area === 'sync') loadSettings();
+    });
+  }
 })();

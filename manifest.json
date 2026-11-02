@@ -4,10 +4,19 @@
   "version": "0.1.0",
   "description": "Select text on a page and every matching occurrence is highlighted.",
   "minimum_chrome_version": "105",
+  "permissions": ["storage"],
+  "action": {
+    "default_title": "Select Text Highlighter settings",
+    "default_popup": "popup.html"
+  },
+  "options_ui": {
+    "page": "popup.html",
+    "open_in_tab": false
+  },
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["matcher.js", "content.js"],
+      "js": ["matcher.js", "settings.js", "content.js"],
       "run_at": "document_idle"
     }
   ]

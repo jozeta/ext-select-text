@@ -1,0 +1,72 @@
+// Settings defaults and validation, shared by content.js, popup.js and tests.
+// Values read from storage are treated as untrusted and always normalized.
+(function (root) {
+  'use strict';
+
+  const HEX = /^#[0-9a-f]{6}$/i;
+  const MIN_LENGTH_RANGE = [1, 100];
+  const MAX_ENTRY_LENGTH = 500;
+  const MAX_ENTRIES = 200;
+
+  const DEFAULTS = Object.freeze({
+    color: '#FFFF00',
+    minLength: 3,
+    caseSensitive: false,
+    wholeWord: false,
+    watchList: [],
+    watchColorMode: 'single',
+    watchColor: '#FFA500',
+  });
+
+  const color = (v, fallback) => (typeof v === 'string' && HEX.test(v) ? v : fallback);
+  const bool = (v, fallback) => (typeof v === 'boolean' ? v : fallback);
+
+  function normalizeEntry(e) {
+    if (!e || typeof e !== 'object' || typeof e.text !== 'string') return null;
+    const text = e.text.trim().slice(0, MAX_ENTRY_LENGTH);
+    if (!text) return null;
+    return {
+      id: typeof e.id === 'string' && /^[a-z0-9]{1,32}$/i.test(e.id) ? e.id : null,
+      text,
+      caseSensitive: bool(e.caseSensitive, false),
+      wholeWord: bool(e.wholeWord, false),
+      color: color(e.color, DEFAULTS.watchColor),
+    };
+  }
+
+  function normalizeSettings(raw) {
+    const r = raw && typeof raw === 'object' ? raw : {};
+    let minLength = Number(r.minLength);
+    if (!Number.isInteger(minLength)) minLength = DEFAULTS.minLength;
+    minLength = Math.min(MIN_LENGTH_RANGE[1], Math.max(MIN_LENGTH_RANGE[0], minLength));
+
+    const seen = new Set();
+    const watchList = (Array.isArray(r.watchList) ? r.watchList : [])
+      .map(normalizeEntry)
+      .filter(Boolean)
+      .slice(0, MAX_ENTRIES)
+      .map((e, i) => {
+        // Ids name CSS highlights, so they must be unique and safe.
+        let id = e.id && !seen.has(e.id) ? e.id : `e${i}x${Math.random().toString(36).slice(2, 8)}`;
+        seen.add(id);
+        return { ...e, id };
+      });
+
+    return {
+      color: color(r.color, DEFAULTS.color),
+      minLength,
+      caseSensitive: bool(r.caseSensitive, DEFAULTS.caseSensitive),
+      wholeWord: bool(r.wholeWord, DEFAULTS.wholeWord),
+      watchList,
+      watchColorMode: r.watchColorMode === 'perEntry' ? 'perEntry' : 'single',
+      watchColor: color(r.watchColor, DEFAULTS.watchColor),
+    };
+  }
+
+  const api = { DEFAULTS, normalizeSettings, MIN_LENGTH_RANGE, MAX_ENTRY_LENGTH, MAX_ENTRIES };
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  } else {
+    root.SelectTextSettings = api;
+  }
+})(globalThis);

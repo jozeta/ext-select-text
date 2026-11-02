@@ -8,7 +8,7 @@ A Chrome and Edge extension (Manifest V3, one build for both). When the user sel
 page, every other occurrence of that text on the page is highlighted. Reference extension:
 [Selection Highlighter](https://chromewebstore.google.com/detail/selection-highlighter/nepmkgohgoagfgcoegjaggacodcpdibj).
 
-Created 2026-11-02. v1 plan agreed; steps 1–2 done (matcher, content script). **Keep this file up to date** as the
+Created 2026-11-02. v1 plan agreed; steps 1–4 done (matcher, content script, settings popup, live updates). **Keep this file up to date** as the
 code lands.
 
 ## Commands
@@ -17,10 +17,12 @@ code lands.
 chrome://extensions (or edge://extensions) → Developer mode → Load unpacked → this folder
 # After edits: click Reload on the extension card, then refresh the page you test on.
 node --test                  # unit tests (tests/*.test.js)
+# Browser check: Chrome for Testing (~/Library/Caches/ms-playwright/chromium-*) accepts
+# --load-extension; branded Chrome no longer does. Drive it over CDP to test the real extension.
 ```
 
-CI (`.github/workflows/ci.yml`) runs `node --check` on every .js file, validates JSON, and
-should also run `node --test` once tests exist (add that step in build step 1).
+CI (`.github/workflows/ci.yml`) runs `node --check` on every .js file, `node --test`, and
+validates JSON.
 
 ## Tech choices
 
@@ -39,7 +41,11 @@ should also run `node --test` once tests exist (add that step in build step 1).
   runs in Node tests. Loaded as a content script before `content.js`.
 - `content.js`: listens for `selectionchange` (debounced ~150 ms), walks the page's text nodes,
   uses `matcher.js`, and builds `Range`s into a named highlight.
-- `popup.html`, `popup.js`, `popup.css`: the settings UI.
+- `settings.js`: `DEFAULTS` and `normalizeSettings()`; every value read from storage goes through
+  it (strict `#rrggbb` colors, clamped `minLength`, validated watch-list entries and ids).
+  Loaded by the content script, the popup and the tests.
+- `popup.html`, `popup.js`, `popup.css`: the settings UI. Each control saves **only its own key**
+  (no read-modify-write of all keys, which lost quick successive changes).
 - `tests/matcher.test.js`: `node:test` tests for the matcher.
 - `tests/fixtures/page.html`: manual test page (sentences split across `<b>`/`<br>`, hidden text,
   textarea, word-boundary cases). Serve the repo root and inject `matcher.js` + `content.js`, or
@@ -86,8 +92,8 @@ should also run `node --test` once tests exist (add that step in build step 1).
 
 1. ✅ `matcher.js` with tests, plus the `node --test` step in CI
 2. ✅ `content.js` with hard-coded defaults
-3. Settings popup and storage (selection settings)
-4. Live updates when settings change
+3. ✅ Settings popup and storage (selection settings)
+4. ✅ Live updates when settings change
 5. Watch list: storage, popup UI, highlighting on load
 6. Watch list: re-scan pages that change (batched `MutationObserver`)
 7. README screenshots, CHANGELOG
