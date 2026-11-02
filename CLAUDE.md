@@ -8,7 +8,7 @@ A Chrome and Edge extension (Manifest V3, one build for both). When the user sel
 page, every other occurrence of that text on the page is highlighted. Reference extension:
 [Selection Highlighter](https://chromewebstore.google.com/detail/selection-highlighter/nepmkgohgoagfgcoegjaggacodcpdibj).
 
-Created 2026-11-02. v1 plan agreed; implementation not started. **Keep this file up to date** as the
+Created 2026-11-02. v1 plan agreed; steps 1–2 done (matcher, content script). **Keep this file up to date** as the
 code lands.
 
 ## Commands
@@ -32,7 +32,7 @@ should also run `node --test` once tests exist (add that step in build step 1).
 - Permissions: `storage`, plus a content script on `<all_urls>`. Don't add others without asking.
 - No network requests, analytics or remote code.
 
-## Layout (planned)
+## Layout
 
 - `manifest.json`: MV3 manifest. Popup and `options_ui` both point at `popup.html`.
 - `matcher.js`: pure function(s) that find match offsets in a string. No DOM, no `chrome.*`, so it
@@ -41,6 +41,11 @@ should also run `node --test` once tests exist (add that step in build step 1).
   uses `matcher.js`, and builds `Range`s into a named highlight.
 - `popup.html`, `popup.js`, `popup.css`: the settings UI.
 - `tests/matcher.test.js`: `node:test` tests for the matcher.
+- `tests/fixtures/page.html`: manual test page (sentences split across `<b>`/`<br>`, hidden text,
+  textarea, word-boundary cases). Serve the repo root and inject `matcher.js` + `content.js`, or
+  load the unpacked extension and open it.
+- Page text is indexed as one string (text nodes joined, `\n` inserted at `<br>` and block
+  boundaries) so selections spanning elements match; offsets map back to `Range`s.
 
 ## Behaviour (v1)
 

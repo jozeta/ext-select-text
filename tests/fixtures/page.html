@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ext-select-text test page</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+  <h1>Manual test page</h1>
+  <p>Select a word, a sentence or a whole paragraph. Every match should light up.</p>
+
+  <p id="p1">The quick (brown) fox &mdash; "jumps" over 3.5 lazy dogs? Yes! End.</p>
+  <p id="p2">Later: THE QUICK (BROWN) <b>FOX</b> &mdash; "<i>JUMPS</i>"<br>
+     OVER 3.5 LAZY DOGS? YES! end.</p>
+
+  <ul>
+    <li>login</li>
+    <li>log-in</li>
+    <li>log_file</li>
+    <li>catalog</li>
+    <li>Swedish: är värld är</li>
+  </ul>
+
+  <p class="hidden">The quick (brown) fox &mdash; hidden copy that must not match.</p>
+  <textarea>The quick (brown) fox in a textarea is out of scope.</textarea>
+</body>
+</html>
