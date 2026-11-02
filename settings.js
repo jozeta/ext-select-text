@@ -53,6 +53,21 @@
     return h;
   }
 
+  // Changes the text of entry `id`, keeping its color and switches.
+  // Returns { watchList, entry } or { error: 'empty' | 'duplicate' | 'missing' }.
+  function updateWatchEntryText(settings, id, text) {
+    const clean = typeof text === 'string' ? text.trim().slice(0, MAX_ENTRY_LENGTH) : '';
+    if (!clean) return { error: 'empty' };
+    const list = settings.watchList || [];
+    const current = list.find((e) => e.id === id);
+    if (!current) return { error: 'missing' };
+    if (list.some((e) => e.id !== id && e.text.toLowerCase() === clean.toLowerCase())) {
+      return { error: 'duplicate' };
+    }
+    const entry = { ...current, text: clean };
+    return { watchList: list.map((e) => (e.id === id ? entry : e)), entry };
+  }
+
   // A site is excluded when its hostname equals an entry or is a subdomain
   // of it ("example.com" also covers "www.example.com").
   function isSiteExcluded(hostname, excludedSites) {
@@ -152,6 +167,7 @@
     newEntryId,
     nextEntryColor,
     addWatchEntry,
+    updateWatchEntryText,
     normalizeHost,
     isSiteExcluded,
     ENTRY_PALETTE,

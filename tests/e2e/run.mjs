@@ -417,11 +417,86 @@ try {
     assert.ok((await allTexts()).includes('fjord light')); // the rest still works
   });
 
+  console.log('Editing entries');
+  await popup.send('Page.bringToFront'); // focus and blur only happen in the visible tab
+
+  const editRow = (from, to, key) => `(async () => {
+    const li = [...document.querySelectorAll('#watchList li')]
+      .find((l) => l.querySelector('.text').textContent === ${JSON.stringify(from)});
+    li.querySelector('[data-action="edit"]').click();
+    const input = li.querySelector('input.text.edit');
+    input.value = ${JSON.stringify(to)};
+    if (${JSON.stringify(key)} === 'blur') input.blur();
+    else input.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true }));
+    ${settle(350)}
+    return {
+      editing: !!document.querySelector('#watchList input.text.edit'),
+      status: document.getElementById('status').textContent,
+      rows: [...document.querySelectorAll('#watchList li')].map((l) => l.querySelector('.text').textContent),
+    };
+  })()`;
+
+  await step('an entry can be edited in place, keeping its settings', async () => {
+    const before = await popup.evaluate(`chrome.storage.sync.get('watchList').then((s) => s.watchList.find((e) => e.text === 'fjord light'))`);
+    const r = await popup.evaluate(editRow('fjord light', 'fjord', 'Enter'));
+    assert.equal(r.editing, false);
+    assert.ok(r.rows.includes('fjord') && !r.rows.includes('fjord light'));
+    const after = await popup.evaluate(`chrome.storage.sync.get('watchList').then((s) => s.watchList.find((e) => e.text === 'fjord'))`);
+    assert.deepEqual(after, { ...before, text: 'fjord' });
+    await page.send('Page.bringToFront');
+    const texts = await allTexts();
+    assert.ok(texts.includes('fjord') && !texts.includes('fjord light'));
+  });
+
+  await step('editing to a duplicate is refused and Esc keeps the old text', async () => {
+    await popup.send('Page.bringToFront');
+    const r = await popup.evaluate(editRow('fjord', 'ADVISORIES', 'Enter'));
+    assert.equal(r.editing, true); // still editing, nothing lost
+    assert.equal(r.status, 'That text is already on the list');
+    const r2 = await popup.evaluate(`(async () => {
+      document.querySelector('#watchList input.text.edit')
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      ${settle(200)}
+      return [...document.querySelectorAll('#watchList .text')].map((t) => t.textContent);
+    })()`);
+    assert.ok(r2.includes('fjord'));
+  });
+
+  await step('clearing the text and clicking away leaves the entry unchanged', async () => {
+    await popup.send('Page.bringToFront');
+    const r = await popup.evaluate(editRow('fjord', '   ', 'blur'));
+    assert.equal(r.editing, false);
+    assert.match(r.status, /can't be empty.*Not changed\./);
+    assert.ok(r.rows.includes('fjord'));
+  });
+
+  await step('the watch-list info icon opens a help panel that fits in the popup', async () => {
+    await popup.send('Page.bringToFront');
+    const r = await popup.evaluate(`(async () => {
+      document.getElementById('watchInfoButton').focus();
+      ${settle(100)}
+      const panel = document.getElementById('watchHelp');
+      const rect = panel.getBoundingClientRect();
+      const open = {
+        visible: getComputedStyle(panel).display !== 'none',
+        expanded: document.getElementById('watchInfoButton').getAttribute('aria-expanded'),
+        fits: rect.top >= 0 && rect.bottom <= document.documentElement.clientHeight,
+        hasExamples: panel.textContent.includes('colou?r') && panel.textContent.includes('CVE-'),
+      };
+      document.getElementById('watchInfoButton').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      ${settle(100)}
+      open.closedAfterEsc = getComputedStyle(panel).display === 'none';
+      return open;
+    })()`);
+    assert.deepEqual(r, { visible: true, expanded: 'true', fits: true, hasExamples: true, closedAfterEsc: true });
+  });
+
   if (takeScreenshots) {
     await popup.send('Page.bringToFront');
     await popup.send('Emulation.setDeviceMetricsOverride', { width: 340, height: 900, deviceScaleFactor: 2, mobile: false });
     await popup.evaluate(rowByText('(unclosed', '[data-action="remove"]'));
     await popup.evaluate(rowByText('quick (brown) fox', '[data-action="remove"]'));
+    await popup.evaluate(editRow('fjord', 'fjord light', 'Enter'));
     for (const scheme of ['light', 'dark']) {
       await popup.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
       await popup.evaluate(`document.getElementById('status').textContent = ''`);
@@ -429,6 +504,14 @@ try {
       const h = await popup.evaluate(`Math.ceil(document.querySelector('main').getBoundingClientRect().bottom)`);
       writeFileSync(join(shotsDir, `popup-${scheme}.png`), await popup.screenshot({ x: 0, y: 0, width: 340, height: h }));
     }
+    await popup.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+    // Chrome caps popups at 600px tall; scroll the watch list into view like a user would.
+    await popup.send('Emulation.setDeviceMetricsOverride', { width: 340, height: 600, deviceScaleFactor: 2, mobile: false });
+    await popup.evaluate(`(async () => {
+      document.getElementById('watch-heading').scrollIntoView({ block: 'center' });
+      document.getElementById('watchInfoButton').click(); ${settle(200)}
+    })()`);
+    writeFileSync(join(shotsDir, 'popup-help.png'), await popup.screenshot({ x: 0, y: await popup.evaluate('scrollY'), width: 340, height: 600 }));
     console.log('  (popup screenshots written to docs/screenshots/)');
   }
 } finally {

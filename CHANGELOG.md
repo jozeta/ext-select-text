@@ -4,6 +4,11 @@ All notable changes to ext-select-text are listed here, newest first.
 
 ## [Unreleased]
 
+- Edit watch-list entries in place: click the text, Enter saves, Esc cancels. Empty text and
+  duplicates are refused; color and switches are kept.
+- Info icon next to the watch-list heading: a help panel that explains the switches and shows
+  pattern examples for words and sentences.
+
 ### 0.2.0
 
 - Match count on the toolbar badge, and **Alt+Shift+↓ / ↑** to jump between matches.

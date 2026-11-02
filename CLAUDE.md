@@ -146,6 +146,11 @@ them when the UI changes.
   black text, which is tested). The selection default (`#FFFF00`) and watch default (`#FFA500`)
   were chosen by the user; don't change them without asking.
 - Error and status copy says what happened and what to do.
+- Entry text is a `<button data-action="edit">`; clicking swaps in `input.text.edit`
+  (`settings.updateWatchEntryText` validates). Storage-driven re-renders wait while editing.
+- The watch-list help panel (`#watchHelp`) is `position: fixed` and placed by `placeInfo()` in
+  `popup.js` so it stays inside Chrome's 600 px popup. Its pattern examples are parsed and
+  checked by a unit test in `tests/matcher.test.js`: add a test case when you add an example.
 
 Ideas not yet agreed: Swedish localization (`_locales`), import/export of the watch list,
 larger lists (split sync keys / local fallback), incremental re-scans for very large pages,

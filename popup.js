@@ -192,6 +192,91 @@
     if (error) flash(`Pattern not valid: ${error}`, 5000);
   }
 
+  // ---------- Editing an entry in place ----------
+  // While an entry is being edited, re-renders (e.g. from storage changes)
+  // wait, so the text field is not thrown away mid-edit.
+
+  let editing = null; // id of the entry being edited
+  let renderPending = false;
+
+  const EDIT_ERRORS = {
+    empty: 'An entry can\'t be empty. Press Esc to keep the old text.',
+    duplicate: 'That text is already on the list',
+    missing: 'This entry was removed elsewhere',
+  };
+
+  function startEdit(entry, textButton) {
+    if (editing) return;
+    editing = entry.id;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'text edit';
+    input.value = entry.text;
+    input.maxLength = S.MAX_ENTRY_LENGTH;
+    input.setAttribute('aria-label', `Edit "${entry.text}"`);
+    textButton.replaceWith(input);
+    input.focus();
+    input.select();
+
+    let done = false;
+    const finish = () => {
+      done = true;
+      editing = null;
+      renderWatch();
+      if (renderPending) {
+        renderPending = false;
+        renderAll();
+      }
+    };
+
+    const commit = async () => {
+      if (done) return;
+      const value = input.value.trim();
+      if (value === entry.text) {
+        finish();
+        return;
+      }
+      const result = S.updateWatchEntryText(settings, entry.id, value);
+      if (result.error) {
+        flash(EDIT_ERRORS[result.error], 4000);
+        if (result.error === 'missing') finish();
+        else input.focus(); // keep editing; nothing typed is lost
+        return;
+      }
+      done = true;
+      const ok = await saveWatch(result.watchList);
+      done = false;
+      if (!ok) {
+        input.focus();
+        return;
+      }
+      finish();
+      const regexProblem = result.entry.regex ? M.regexError(result.entry.text) : null;
+      if (regexProblem) flash(`Pattern not valid: ${regexProblem}`, 5000);
+    };
+
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        commit();
+      } else if (event.key === 'Escape') {
+        event.preventDefault(); // keep the popup open
+        finish();
+      }
+    });
+    input.addEventListener('blur', () => {
+      // Clicking elsewhere saves; an invalid value is dropped instead of trapping focus.
+      if (done) return;
+      const result = S.updateWatchEntryText(settings, entry.id, input.value);
+      if (result.error && input.value.trim() !== entry.text) {
+        flash(`${EDIT_ERRORS[result.error]} Not changed.`, 4000);
+        finish();
+        return;
+      }
+      commit();
+    });
+  }
+
   function renderWatch() {
     const single = settings.watchColorMode === 'single';
     watchColor.value = settings.watchColor.toLowerCase();
@@ -225,11 +310,16 @@
       color.setAttribute('aria-label', `Color for ${entry.text}`);
       color.addEventListener('change', () => updateEntry(entry.id, { color: color.value }));
 
-      const text = document.createElement('span');
+      // The text is a button: click it to edit the entry in place.
+      const text = document.createElement('button');
+      text.type = 'button';
       text.className = 'text';
+      text.dataset.action = 'edit';
       text.textContent = entry.text; // textContent: entries are user text
-      text.title = error ? `Pattern not valid: ${error}` : entry.text;
+      text.title = error ? `Pattern not valid: ${error}. Click to edit.` : 'Click to edit';
+      text.setAttribute('aria-label', `Edit "${entry.text}"`);
       if (error) text.setAttribute('aria-invalid', 'true');
+      text.addEventListener('click', () => startEdit(entry, text));
 
       const remove = document.createElement('button');
       remove.type = 'button';
@@ -307,6 +397,60 @@
     renderWatch(); // row swatches mirror the shared color
   });
 
+  // ---------- Info popover ----------
+  // Opens on hover, click and keyboard focus; Esc or moving away closes it.
+  // The panel is fixed-positioned: just below the icon when there is room,
+  // otherwise moved up so it stays inside the visible popup (Chrome caps
+  // popups at 600px), scrolling if it is taller than the popup itself.
+
+  const info = $('watchInfo');
+  const infoButton = $('watchInfoButton');
+  const infoPanel = $('watchHelp');
+  const MARGIN = 8;
+
+  function placeInfo() {
+    const vh = window.innerHeight;
+    infoPanel.style.maxHeight = `${vh - 2 * MARGIN}px`;
+    const height = infoPanel.offsetHeight;
+    const anchor = infoButton.getBoundingClientRect().bottom + 6;
+    infoPanel.style.top = `${Math.max(MARGIN, Math.min(anchor, vh - height - MARGIN))}px`;
+  }
+
+  let closeTimer = null;
+  function setInfoOpen(open) {
+    clearTimeout(closeTimer);
+    info.classList.toggle('open', open);
+    infoButton.setAttribute('aria-expanded', String(open));
+    if (open) placeInfo();
+  }
+
+  info.addEventListener('mouseenter', () => setInfoOpen(true));
+  info.addEventListener('mouseleave', () => {
+    if (info.contains(document.activeElement)) return; // opened by keyboard: stay
+    closeTimer = setTimeout(() => setInfoOpen(false), 150);
+  });
+
+  // A click also focuses the button (which opens the panel), so the click
+  // toggles based on the state before the pointer went down.
+  let openBeforePointer = false;
+  infoButton.addEventListener('pointerdown', () => { openBeforePointer = info.classList.contains('open'); });
+  infoButton.addEventListener('click', (event) => {
+    const wasOpen = event.detail === 0 ? info.classList.contains('open') : openBeforePointer; // detail 0: keyboard
+    setInfoOpen(!wasOpen);
+  });
+  info.addEventListener('focusin', () => setInfoOpen(true));
+  info.addEventListener('focusout', (event) => {
+    if (!info.contains(event.relatedTarget) && !info.matches(':hover')) setInfoOpen(false);
+  });
+  info.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && info.classList.contains('open')) {
+      event.preventDefault();
+      setInfoOpen(false);
+      infoButton.focus();
+    }
+  });
+  window.addEventListener('resize', () => { if (info.classList.contains('open')) placeInfo(); });
+
   // ---------- Startup ----------
 
   function renderAll() {
@@ -346,6 +490,10 @@
   chrome.storage.onChanged.addListener(async (_changes, area) => {
     if (area !== 'sync') return;
     await loadSettings();
+    if (editing) {
+      renderPending = true;
+      return;
+    }
     renderAll();
   });
 

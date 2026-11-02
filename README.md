@@ -29,6 +29,8 @@ list of words and sentences that are highlighted automatically on every website.
     (invalid patterns are flagged in red and skipped)
   - **Aa** match case, and **|–|** whole words only
 
+  Click an entry's text to edit it in place (Enter saves, Esc cancels; its color and switches
+  are kept). The **ⓘ** next to the heading explains the switches and shows pattern examples.
   Use one color for all entries or a custom color per entry.
 - **Pause and per-site exclusions.** A main switch turns all highlighting off. "Highlight on
   *this site*" excludes the current site (and its subdomains and iframes); excluded sites are
@@ -54,6 +56,7 @@ list of words and sentences that are highlighted automatically on every website.
 <p>
   <img src="docs/screenshots/popup-light.png" alt="Settings popup, light mode" width="300">
   <img src="docs/screenshots/popup-dark.png" alt="Settings popup, dark mode" width="300">
+  <img src="docs/screenshots/popup-help.png" alt="Watch-list help panel with pattern examples" width="300">
 </p>
 
 "Whole words" means letters (any language, including å, ä, ö), digits and `_` form words, while

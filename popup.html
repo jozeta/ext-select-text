@@ -25,6 +25,10 @@
     <symbol id="i-plus" viewBox="0 0 16 16">
       <path d="M8 3v10M3 8h10" />
     </symbol>
+    <symbol id="i-info" viewBox="0 0 16 16">
+      <circle cx="8" cy="8" r="6.25" />
+      <path d="M8 7.25v4M8 4.9h.01" />
+    </symbol>
     <symbol id="i-close" viewBox="0 0 16 16">
       <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
     </symbol>
@@ -89,7 +93,40 @@
     </section>
 
     <section aria-labelledby="watch-heading">
-      <h2 id="watch-heading">Watch list</h2>
+      <div class="section-title">
+        <h2 id="watch-heading">Watch list</h2>
+        <div class="info" id="watchInfo">
+          <button type="button" class="info-button" id="watchInfoButton"
+                  aria-label="How the watch list works" aria-expanded="false" aria-controls="watchHelp">
+            <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>
+          </button>
+          <div class="info-panel" id="watchHelp" role="region" aria-label="How the watch list works">
+            <p>Everything on this list is highlighted on every page, no selecting needed.
+              Click an entry to edit it; its switch pauses it.</p>
+            <dl class="info-keys">
+              <div><dt><svg class="icon" aria-hidden="true"><use href="#i-regex"/></svg></dt><dd>Pattern: the entry is a regular expression</dd></div>
+              <div><dt><svg class="icon" aria-hidden="true"><use href="#i-case"/></svg></dt><dd>Match case: “Fjord” no longer matches “fjord”</dd></div>
+              <div><dt><svg class="icon" aria-hidden="true"><use href="#i-word"/></svg></dt><dd>Whole words: “log” won’t match inside “login”</dd></div>
+            </dl>
+            <h3>Pattern examples</h3>
+            <table class="info-examples">
+              <tbody>
+                <tr><td><code>colou?r</code></td><td>color and colour</td></tr>
+                <tr><td><code>log(in|out)</code></td><td>login and logout</td></tr>
+                <tr><td><code>\bcat\b</code></td><td>“cat” as a word, not “catalog”</td></tr>
+                <tr><td><code>the \w+ fox</code></td><td>“the red fox”, “the quick fox”</td></tr>
+                <tr><td><code>error.*failed</code></td><td>a sentence from “error” to “failed”</td></tr>
+                <tr><td><code>CVE-\d{4}-\d+</code></td><td>IDs like <span class="nowrap">CVE-2024-3094</span></td></tr>
+                <tr><td><code>\d{3}-\d{3}-\d{4}</code></td><td>numbers like <span class="nowrap">555-123-4567</span></td></tr>
+                <tr><td><code>[A-ZÅÄÖ]{3,}</code></td><td>words in capitals (with Match case on)</td></tr>
+              </tbody>
+            </table>
+            <p class="info-note"><code>.</code> means any character, so write <code>\.</code> for a real dot.
+              Plain entries already match across spaces and line breaks; in a pattern, use
+              <code>\s+</code> between words for that.</p>
+          </div>
+        </div>
+      </div>
       <p class="hint">Highlighted automatically on every page.</p>
 
       <form id="addForm" class="add">
