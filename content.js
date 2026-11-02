@@ -215,7 +215,44 @@
     watchNames = nextNames;
     watchStyle = rules.join('\n');
     if (nextNames.size || styleEl) writeStyles();
+    syncObserver(groups.length > 0);
   }
+
+  // ---------- Re-scan when the page changes ----------
+  // Only active while the watch list has entries. Changes are batched by
+  // scheduler.js; a tab in the background is not scanned until it is shown.
+
+  let scanWhenVisible = false;
+  const scheduler = globalThis.SelectTextScheduler.createScheduler(() => {
+    if (document.hidden) {
+      scanWhenVisible = true;
+      return;
+    }
+    updateWatchList();
+  });
+
+  const observer = new MutationObserver(() => scheduler.notify());
+  let observing = false;
+
+  function syncObserver(wanted) {
+    if (wanted && !observing && document.body) {
+      // Our own <style> lives in <head>, outside the observed subtree, so
+      // updating it cannot trigger a re-scan loop.
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      observing = true;
+    } else if (!wanted && observing) {
+      observer.disconnect();
+      scheduler.cancel();
+      observing = false;
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && scanWhenVisible) {
+      scanWhenVisible = false;
+      scheduler.notify();
+    }
+  });
 
   // ---------- Wiring ----------
 

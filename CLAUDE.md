@@ -8,7 +8,8 @@ A Chrome and Edge extension (Manifest V3, one build for both). When the user sel
 page, every other occurrence of that text on the page is highlighted. Reference extension:
 [Selection Highlighter](https://chromewebstore.google.com/detail/selection-highlighter/nepmkgohgoagfgcoegjaggacodcpdibj).
 
-Created 2026-11-02. v1 plan agreed; steps 1–5 done (matcher, content script, settings popup, live updates, watch list). **Keep this file up to date** as the
+Created 2026-11-02. v1 plan agreed; steps 1–6 done (matcher, content script, settings popup, live updates, watch list,
+re-scan on page changes). **Keep this file up to date** as the
 code lands.
 
 ## Commands
@@ -44,9 +45,10 @@ validates JSON.
 - `settings.js`: `DEFAULTS` and `normalizeSettings()`; every value read from storage goes through
   it (strict `#rrggbb` colors, clamped `minLength`, validated watch-list entries and ids).
   Loaded by the content script, the popup and the tests.
+- `scheduler.js`: pure re-scan timing (debounce / max wait / back-off), tested with a fake clock.
 - `popup.html`, `popup.js`, `popup.css`: the settings UI. Each control saves **only its own key**
   (no read-modify-write of all keys, which lost quick successive changes).
-- `tests/matcher.test.js`: `node:test` tests for the matcher.
+- `tests/*.test.js`: `node:test` tests for the matcher, settings and scheduler.
 - `tests/fixtures/page.html`: manual test page (sentences split across `<b>`/`<br>`, hidden text,
   textarea, word-boundary cases). Serve the repo root and inject `matcher.js` + `content.js`, or
   load the unpacked extension and open it.
@@ -83,13 +85,15 @@ validates JSON.
 - Color: in `"single"` mode all entries share `watchColor` (one `Highlight`); in `"perEntry"` mode
   each entry gets its own named highlight (`ext-select-text-w-<id>`) and `::highlight()` rule.
 - Same matching rules as the selection (whitespace-insensitive, spans elements).
-- Pages that change after load are re-scanned via a batched `MutationObserver`.
+- Pages that change after load are re-scanned: a `MutationObserver` on `document.body` (only while
+  the list is non-empty) feeds `scheduler.js` — debounce 300 ms, max wait 1 s, and after each scan
+  a gap of max(500 ms, 10 × scan time). Hidden tabs defer the scan until `visibilitychange`.
+  Known gap: if a site replaces the `<body>` element itself, the observer is not re-attached.
 - Selection highlights keep working on top, in their own highlight layer (`priority = 1`).
 - `settings.watchGroups()` maps settings to `{ name, color, entries }` groups; `content.js` keeps
   the set of names it registered and deletes stale ones on every update.
 - The popup keeps the list in memory and writes the whole `watchList` on each change. Duplicate
   texts (case-insensitive) are refused; a failed save (quota) is reported and rolled back.
-- Until step 6, entries are only found in text present when the page loads or settings change.
 - `chrome.storage.sync` has per-item (~8 KB) and total (~100 KB) quotas; very long lists may need
   `storage.local` later.
 
@@ -100,7 +104,7 @@ validates JSON.
 3. ✅ Settings popup and storage (selection settings)
 4. ✅ Live updates when settings change
 5. ✅ Watch list: storage, popup UI, highlighting on load
-6. Watch list: re-scan pages that change (batched `MutationObserver`)
+6. ✅ Watch list: re-scan pages that change (batched `MutationObserver`)
 7. README screenshots, CHANGELOG
 
 ## Working agreements
