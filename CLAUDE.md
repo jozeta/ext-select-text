@@ -64,13 +64,33 @@ should also run `node --test` once tests exist (add that step in build step 1).
 - Out of scope for v1: input/textarea contents, cross-origin iframes, PDFs and `chrome://` pages, a
   match counter, keyboard shortcuts, an on/off switch.
 
+### Watch list (auto-highlighted entries)
+
+| Setting                  | Storage key      | Default                                         |
+| ------------------------ | ---------------- | ----------------------------------------------- |
+| Entries                  | `watchList`      | `[]` of `{ id, text, caseSensitive, wholeWord, color }` |
+| Color mode               | `watchColorMode` | `"single"` (or `"perEntry"`)                    |
+| Single color             | `watchColor`     | `#FFA500`                                       |
+
+- Entries are highlighted on every website as soon as the page loads; no selection needed.
+- Case-sensitive and whole-words are **per entry** (both default off). `minLength` does not apply.
+- Color: in `"single"` mode all entries share `watchColor` (one `Highlight`); in `"perEntry"` mode
+  each entry gets its own named highlight (`ext-select-text-w-<id>`) and `::highlight()` rule.
+- Same matching rules as the selection (whitespace-insensitive, spans elements).
+- Pages that change after load are re-scanned via a batched `MutationObserver`.
+- Selection highlights keep working on top, in their own highlight layer.
+- `chrome.storage.sync` has per-item (~8 KB) and total (~100 KB) quotas; very long lists may need
+  `storage.local` later.
+
 ## Build order
 
-1. `matcher.js` with tests, plus the `node --test` step in CI
-2. `content.js` with hard-coded defaults
-3. Settings popup and storage
+1. ✅ `matcher.js` with tests, plus the `node --test` step in CI
+2. ✅ `content.js` with hard-coded defaults
+3. Settings popup and storage (selection settings)
 4. Live updates when settings change
-5. README screenshots, CHANGELOG
+5. Watch list: storage, popup UI, highlighting on load
+6. Watch list: re-scan pages that change (batched `MutationObserver`)
+7. README screenshots, CHANGELOG
 
 ## Working agreements
 

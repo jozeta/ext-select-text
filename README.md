@@ -18,6 +18,9 @@ select text, every other occurrence of it on the page is highlighted at once.
   | Case-sensitive     | off                      |
   | Whole words only   | off                      |
 
+- **Watch list:** add words or sentences that are highlighted automatically on every website.
+  Each entry has its own case-sensitive and whole-words switches. Use one color for all entries
+  (default orange `#FFA500`) or a custom color per entry.
 - Settings are saved with `chrome.storage.sync` and apply to open tabs right away.
 - Private by design: no network requests, no analytics, and only the `storage` permission plus a
   content script.
