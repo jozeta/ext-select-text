@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- 16/32 px variant of icon.svg, simplified for pixel grid: highlighted
+       word, horizon, reflection. -->
+  <rect width="16" height="16" rx="3.5" fill="#3D6B8C"/>
+  <rect x="3" y="4" width="10" height="4" rx="1" fill="#F2D64B"/>
+  <rect x="2" y="9.5" width="12" height="1" fill="#F6F7F5" opacity="0.7"/>
+  <rect x="5" y="11.5" width="7" height="1.5" rx="0.75" fill="#F2D64B" opacity="0.6"/>
+</svg>

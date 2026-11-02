@@ -4,6 +4,10 @@ All notable changes to ext-select-text are listed here, newest first.
 
 ## [Unreleased]
 
+- New Nordic "Fjord" design for the settings popup: switches, round color swatches, custom line
+  icons, an empty-state illustration and clearer status messages, in light and dark mode.
+- Extension icon (a highlighted word reflected in water) for the toolbar and extensions page.
+- New watch-list entries get a soft Nordic color that no other entry uses yet.
 - Watch list entries are also highlighted in content that loads or changes after the page has
   loaded (single-page apps, infinite scroll). Background tabs are re-scanned when shown.
 - Watch list: add words or sentences in the popup and they are highlighted automatically on every

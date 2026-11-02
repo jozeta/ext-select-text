@@ -6,6 +6,8 @@ list of words and sentences that are highlighted automatically on every website.
 
 **Status:** v0.1.0 in development, not yet published. Started 2026-11-02.
 
+<img src="icons/icon-128.png" alt="" width="64" height="64">
+
 ![A page with the selected phrase highlighted in yellow and watch-list entries in their own colors](docs/screenshots/page.png)
 
 ## Features
@@ -75,11 +77,24 @@ whole-word cases. Serve the folder (for example `python3 -m http.server`) and op
 ## Tests
 
 ```sh
-node --test
+node --test                              # unit tests: matcher, settings, re-scan scheduler
+node tests/e2e/run.mjs                   # end-to-end: real extension in headless Chrome for Testing
+node tests/e2e/run.mjs --screenshots     # same, and refresh docs/screenshots/
 ```
 
-Unit tests cover the matcher, settings validation and the re-scan scheduler. No dependencies are
-needed. CI also syntax-checks every `.js` file and validates every JSON file.
+No npm dependencies. The end-to-end tests need Chrome for Testing (branded Chrome no longer loads
+unpacked extensions from the command line). Install it with
+`npx @puppeteer/browsers install chrome@stable` or `npx playwright install chromium`, or point
+`CHROME_PATH` at it. CI runs the unit tests, syntax-checks every `.js` file and validates JSON; the
+end-to-end tests run locally.
+
+## Design
+
+A calm Nordic palette called Fjord: snow `#F6F7F5`, slate `#26303B`, mist, frost and fjord blue
+`#3D6B8C`, with polar night `#161B22` in dark mode. The icon shows a highlighted word above a
+horizon with its reflection in the water below, which is what the extension does: one piece of
+text, echoed. Icons are drawn on a 16 px grid with a 1.5 px stroke. Sources are in `icons/*.svg`;
+regenerate the PNGs with `node scripts/render-icons.mjs`.
 
 ## License
 

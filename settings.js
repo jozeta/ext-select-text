@@ -77,8 +77,23 @@
     return [{ name: WATCH_PREFIX, color: settings.watchColor, entries: list }];
   }
 
-  // Suggested colors for new entries in per-entry mode (rotates).
-  const ENTRY_PALETTE = ['#FFA500', '#7CFC00', '#00BFFF', '#FF69B4', '#BA55D3', '#FF6347', '#40E0D0'];
+  // Suggested colors for new entries in per-entry mode: a Nordic set, light
+  // enough that black text stays readable on top (all >= 7:1 with #000).
+  const ENTRY_PALETTE = [
+    '#F5B851', // cloudberry
+    '#B5D98A', // lichen
+    '#9CCFE6', // glacier
+    '#D9AEDB', // heather
+    '#F29A8E', // lingon
+    '#F2E06B', // birch leaf
+    '#8FD6C4', // sea ice
+  ];
+
+  // First palette color no entry uses yet (cycles once all are taken).
+  function nextEntryColor(list) {
+    const used = new Set((list || []).map((e) => String(e.color).toUpperCase()));
+    return ENTRY_PALETTE.find((c) => !used.has(c)) || ENTRY_PALETTE[(list || []).length % ENTRY_PALETTE.length];
+  }
 
   function newEntryId() {
     const bytes = new Uint8Array(8);
@@ -91,6 +106,7 @@
     normalizeSettings,
     watchGroups,
     newEntryId,
+    nextEntryColor,
     ENTRY_PALETTE,
     WATCH_PREFIX,
     MIN_LENGTH_RANGE,
