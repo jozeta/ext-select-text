@@ -1,6 +1,42 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { DEFAULTS, normalizeSettings } = require('../settings.js');
+const { DEFAULTS, normalizeSettings, watchGroups, newEntryId } = require('../settings.js');
+
+test('watchGroups: empty list gives no groups', () => {
+  assert.deepEqual(watchGroups(normalizeSettings({})), []);
+});
+
+test('watchGroups: single mode puts every entry in one group with the shared color', () => {
+  const s = normalizeSettings({
+    watchColor: '#123456',
+    watchList: [{ id: 'a', text: 'one', color: '#ff0000' }, { id: 'b', text: 'two' }],
+  });
+  const groups = watchGroups(s);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].name, 'ext-select-text-w');
+  assert.equal(groups[0].color, '#123456');
+  assert.deepEqual(groups[0].entries.map((e) => e.text), ['one', 'two']);
+});
+
+test('watchGroups: perEntry mode gives each entry its own group and color', () => {
+  const s = normalizeSettings({
+    watchColorMode: 'perEntry',
+    watchList: [{ id: 'a', text: 'one', color: '#ff0000' }, { id: 'b', text: 'two', color: '#00ff00' }],
+  });
+  assert.deepEqual(
+    watchGroups(s).map((g) => [g.name, g.color, g.entries[0].text]),
+    [['ext-select-text-w-a', '#ff0000', 'one'], ['ext-select-text-w-b', '#00ff00', 'two']],
+  );
+});
+
+test('newEntryId gives safe, unique ids that survive normalization', () => {
+  const ids = new Set(Array.from({ length: 200 }, newEntryId));
+  assert.equal(ids.size, 200);
+  for (const id of ids) {
+    assert.match(id, /^[a-z0-9]{8}$/);
+    assert.equal(normalizeSettings({ watchList: [{ id, text: 'x' }] }).watchList[0].id, id);
+  }
+});
 
 test('empty or garbage input gives the defaults', () => {
   for (const raw of [undefined, null, 42, 'x', {}]) {

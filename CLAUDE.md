@@ -8,7 +8,7 @@ A Chrome and Edge extension (Manifest V3, one build for both). When the user sel
 page, every other occurrence of that text on the page is highlighted. Reference extension:
 [Selection Highlighter](https://chromewebstore.google.com/detail/selection-highlighter/nepmkgohgoagfgcoegjaggacodcpdibj).
 
-Created 2026-11-02. v1 plan agreed; steps 1–4 done (matcher, content script, settings popup, live updates). **Keep this file up to date** as the
+Created 2026-11-02. v1 plan agreed; steps 1–5 done (matcher, content script, settings popup, live updates, watch list). **Keep this file up to date** as the
 code lands.
 
 ## Commands
@@ -84,7 +84,12 @@ validates JSON.
   each entry gets its own named highlight (`ext-select-text-w-<id>`) and `::highlight()` rule.
 - Same matching rules as the selection (whitespace-insensitive, spans elements).
 - Pages that change after load are re-scanned via a batched `MutationObserver`.
-- Selection highlights keep working on top, in their own highlight layer.
+- Selection highlights keep working on top, in their own highlight layer (`priority = 1`).
+- `settings.watchGroups()` maps settings to `{ name, color, entries }` groups; `content.js` keeps
+  the set of names it registered and deletes stale ones on every update.
+- The popup keeps the list in memory and writes the whole `watchList` on each change. Duplicate
+  texts (case-insensitive) are refused; a failed save (quota) is reported and rolled back.
+- Until step 6, entries are only found in text present when the page loads or settings change.
 - `chrome.storage.sync` has per-item (~8 KB) and total (~100 KB) quotas; very long lists may need
   `storage.local` later.
 
@@ -94,7 +99,7 @@ validates JSON.
 2. ✅ `content.js` with hard-coded defaults
 3. ✅ Settings popup and storage (selection settings)
 4. ✅ Live updates when settings change
-5. Watch list: storage, popup UI, highlighting on load
+5. ✅ Watch list: storage, popup UI, highlighting on load
 6. Watch list: re-scan pages that change (batched `MutationObserver`)
 7. README screenshots, CHANGELOG
 

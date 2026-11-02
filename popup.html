@@ -34,9 +34,30 @@
       </label>
     </section>
 
+    <section aria-labelledby="watch-heading">
+      <h2 id="watch-heading">Watch list</h2>
+      <p class="hint">Highlighted automatically on every website.</p>
+
+      <form id="addForm" class="add">
+        <label for="newText" class="visually-hidden">Word or sentence to watch</label>
+        <input type="text" id="newText" placeholder="Add a word or sentence" maxlength="500" autocomplete="off">
+        <button type="submit" class="primary">Add</button>
+      </form>
+
+      <fieldset class="row mode">
+        <legend class="visually-hidden">Watch list colors</legend>
+        <label><input type="radio" name="watchColorMode" value="single"> One color</label>
+        <label><input type="radio" name="watchColorMode" value="perEntry"> Color per entry</label>
+        <input type="color" id="watchColor" aria-label="Color for all entries">
+      </fieldset>
+
+      <ul id="watchList" class="watch-list"></ul>
+      <p id="emptyList" class="hint">No entries yet.</p>
+    </section>
+
     <p class="footer">
       <span id="status" role="status" aria-live="polite"></span>
-      <button type="button" id="reset">Reset to defaults</button>
+      <button type="button" id="reset">Reset selection settings</button>
     </p>
   </main>
   <script src="settings.js"></script>

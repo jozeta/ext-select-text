@@ -63,7 +63,40 @@
     };
   }
 
-  const api = { DEFAULTS, normalizeSettings, MIN_LENGTH_RANGE, MAX_ENTRY_LENGTH, MAX_ENTRIES };
+  // How the watch list maps onto CSS highlights.
+  // "single" mode: one group (one Highlight, one color) holding every entry.
+  // "perEntry" mode: one group per entry, each with its own color.
+  // `name` is used in ::highlight(name), so it is built only from safe ids.
+  const WATCH_PREFIX = 'ext-select-text-w';
+  function watchGroups(settings) {
+    const list = settings.watchList || [];
+    if (!list.length) return [];
+    if (settings.watchColorMode === 'perEntry') {
+      return list.map((e) => ({ name: `${WATCH_PREFIX}-${e.id}`, color: e.color, entries: [e] }));
+    }
+    return [{ name: WATCH_PREFIX, color: settings.watchColor, entries: list }];
+  }
+
+  // Suggested colors for new entries in per-entry mode (rotates).
+  const ENTRY_PALETTE = ['#FFA500', '#7CFC00', '#00BFFF', '#FF69B4', '#BA55D3', '#FF6347', '#40E0D0'];
+
+  function newEntryId() {
+    const bytes = new Uint8Array(8);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => (b % 36).toString(36)).join('');
+  }
+
+  const api = {
+    DEFAULTS,
+    normalizeSettings,
+    watchGroups,
+    newEntryId,
+    ENTRY_PALETTE,
+    WATCH_PREFIX,
+    MIN_LENGTH_RANGE,
+    MAX_ENTRY_LENGTH,
+    MAX_ENTRIES,
+  };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   } else {
