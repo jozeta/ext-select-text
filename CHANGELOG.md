@@ -4,6 +4,8 @@ All notable changes to ext-select-text are listed here, newest first.
 
 ## [Unreleased]
 
+- Watch list entries are also highlighted in content that loads or changes after the page has
+  loaded (single-page apps, infinite scroll). Background tabs are re-scanned when shown.
 - Watch list: add words or sentences in the popup and they are highlighted automatically on every
   website. Each entry has its own case-sensitive and whole-words switches; use one color for all
   entries (default orange) or a custom color per entry.
