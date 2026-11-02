@@ -8,7 +8,7 @@ A Chrome and Edge extension (Manifest V3, one build for both). When the user sel
 page, every other occurrence of that text on the page is highlighted. Reference extension:
 [Selection Highlighter](https://chromewebstore.google.com/detail/selection-highlighter/nepmkgohgoagfgcoegjaggacodcpdibj).
 
-Created 2026-11-02. v1 feature-complete (all build steps done); not yet published. **Keep this file up to date** as the
+Created 2026-11-02. v0.2.0 feature-complete; not yet published to the stores. **Keep this file up to date** as the
 code lands.
 
 ## Commands
@@ -34,16 +34,26 @@ validates JSON.
   page DOM is never modified. Do not wrap matches in elements.
 - Settings live in `chrome.storage.sync`. The content script listens to `storage.onChanged` so
   changes apply to open tabs without a reload.
-- Permissions: `storage`, plus a content script on `<all_urls>`. Don't add others without asking.
+- Permissions: `storage`, `contextMenus`, plus a content script on `<all_urls>` in all frames.
+  Don't add others without asking.
 - No network requests, analytics or remote code.
 
 ## Layout
 
-- `manifest.json`: MV3 manifest. Popup and `options_ui` both point at `popup.html`.
+- `manifest.json`: MV3 manifest. Popup and `options_ui` both point at `popup.html`. Content
+  scripts run with `all_frames` + `match_origin_as_fallback`.
+- `background.js`: service worker. Badge (per-tab, per-frame match counts sent by content
+  scripts), `commands` next/previous-match → `navigate` message to frame 0, and the
+  "Add to watch list" context menu (uses `settings.addWatchEntry`). Exposes `handleCommand` and
+  `addToWatchList` on `globalThis` for the e2e tests.
 - `matcher.js`: pure function(s) that find match offsets in a string. No DOM, no `chrome.*`, so it
   runs in Node tests. Loaded as a content script before `content.js`.
-- `content.js`: listens for `selectionchange` (debounced ~150 ms), walks the page's text nodes,
-  uses `matcher.js`, and builds `Range`s into a named highlight.
+- `content.js`: listens for `selectionchange` (debounced ~150 ms), walks the page's text nodes
+  (descending into open and closed shadow roots via `chrome.dom.openOrClosedShadowRoot`), uses
+  `matcher.js`, and builds `Range`s into named highlights. Shadow roots adopt a copy of the
+  ::highlight stylesheet (rules don't cross shadow boundaries) and are observed for changes.
+  Answers `navigate` and `pageInfo` messages (top frame only); reports counts to the background.
+  Pause/exclusion is checked against the **top** page's host (`location.ancestorOrigins`).
 - `settings.js`: `DEFAULTS` and `normalizeSettings()`; every value read from storage goes through
   it (strict `#rrggbb` colors, clamped `minLength`, validated watch-list entries and ids).
   Loaded by the content script, the popup and the tests.
@@ -70,20 +80,27 @@ validates JSON.
 | Minimum characters | `minLength`     | `3`       |
 | Case-sensitive     | `caseSensitive` | `false`   |
 | Whole words only   | `wholeWord`     | `false`   |
+| On / off           | `enabled`       | `true`    |
+| Excluded sites     | `excludedSites` | `[]` (hostnames; also cover subdomains) |
 
 - The selection is trimmed. Whitespace-only selections, or ones shorter than `minLength`, clear
   all highlights.
 - The selected text itself is highlighted along with the other matches.
 - At most ~1000 highlights per page, to keep large pages responsive.
 - Skip text in `<script>`, `<style>`, `<noscript>`, `<textarea>`, `<input>` and hidden elements.
-- Out of scope for v1: input/textarea contents, cross-origin iframes, PDFs and `chrome://` pages, a
-  match counter, keyboard shortcuts, an on/off switch.
+- Out of scope: input/textarea contents, PDFs and `chrome://` pages. Each frame handles its own
+  selection (no cross-frame matching); navigation works in the top frame only.
+- Badge: selection count (fjord) wins over watch-list count (mist). Navigation walks selection
+  hits if any, otherwise watch hits, in page order; the current hit is `ext-select-text-current`
+  (priority 2).
+- Pattern entries (`regex: true`) compile with flags `gu` (+`i`); invalid ones are skipped on the
+  page and flagged in the popup (`matcher.regexError`). Empty matches are stepped over.
 
 ### Watch list (auto-highlighted entries)
 
 | Setting                  | Storage key      | Default                                         |
 | ------------------------ | ---------------- | ----------------------------------------------- |
-| Entries                  | `watchList`      | `[]` of `{ id, text, caseSensitive, wholeWord, color }` |
+| Entries                  | `watchList`      | `[]` of `{ id, text, caseSensitive, wholeWord, color, enabled, regex }` |
 | Color mode               | `watchColorMode` | `"single"` (or `"perEntry"`)                    |
 | Single color             | `watchColor`     | `#FFA500`                                       |
 
@@ -130,7 +147,9 @@ them when the UI changes.
   were chosen by the user; don't change them without asking.
 - Error and status copy says what happened and what to do.
 
-Possible next steps (not agreed yet): Edge testing, Web Store packaging, running e2e in CI.
+Ideas not yet agreed: Swedish localization (`_locales`), import/export of the watch list,
+larger lists (split sync keys / local fallback), incremental re-scans for very large pages,
+highlight style option (underline/outline), Edge testing, store packaging, e2e in CI.
 
 ## Working agreements
 

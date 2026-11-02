@@ -6,6 +6,7 @@ const {
   isWordChar,
   contrastTextColor,
   isValidColor,
+  regexError,
 } = require('../matcher.js');
 
 const starts = (ms) => ms.map((m) => m.start);
@@ -118,4 +119,36 @@ test('wholeWord: underscore joins words, hyphen does not', () => {
 test('wholeWord works with Swedish letters', () => {
   // "är" inside "värld" must not match as a whole word.
   assert.deepEqual(starts(findMatches('är värld är', 'är', { wholeWord: true })), [0, 9]);
+});
+
+// --- Regex entries ---
+
+test('regex entries match patterns', () => {
+  const text = 'See CVE-2024-3094 and cve-2021-44228, not CVE-24-1.';
+  const ms = findMatches(text, 'CVE-\\d{4}-\\d+', { regex: true });
+  assert.deepEqual(ms.map((m) => text.slice(m.start, m.end)), ['CVE-2024-3094', 'cve-2021-44228']);
+  const cs = findMatches(text, 'CVE-\\d{4}-\\d+', { regex: true, caseSensitive: true });
+  assert.equal(cs.length, 1);
+});
+
+test('regex entries respect whole words', () => {
+  const ms = findMatches('cat catalog bobcat cat.', 'cat\\w*', { regex: true, wholeWord: true });
+  assert.deepEqual(starts(ms), [0, 4, 19]);
+});
+
+test('empty regex matches are skipped and never loop forever', () => {
+  assert.deepEqual(findMatches('bbb', 'a*', { regex: true }), []);
+  assert.deepEqual(starts(findMatches('baab', 'a*', { regex: true })), [1]);
+  assert.deepEqual(findMatches('😀😀', '(?:)', { regex: true }), []);
+});
+
+test('invalid regex gives no matches, and regexError explains why', () => {
+  assert.deepEqual(findMatches('abc', '(', { regex: true }), []);
+  assert.match(regexError('('), /Invalid regular expression|Unterminated group/);
+  assert.equal(regexError('\\d+'), null);
+  assert.equal(regexError(''), 'Empty pattern');
+});
+
+test('non-regex needles stay literal even with regex characters', () => {
+  assert.deepEqual(starts(findMatches('a.c abc', 'a.c')), [0]);
 });

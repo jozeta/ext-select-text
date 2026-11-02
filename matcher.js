@@ -56,19 +56,46 @@
   // - Case-insensitive matching uses the regex `i` flag rather than
   //   lowercasing, so offsets stay correct for characters whose lowercase
   //   form has a different length.
+  // - With `regex: true` the needle is a user-written regular expression
+  //   (flags g, u, and i unless case-sensitive). Empty matches are skipped.
+  function compilePattern(needle, { caseSensitive = false, regex = false } = {}) {
+    const flags = caseSensitive ? 'gu' : 'giu';
+    if (regex) {
+      try {
+        return { re: new RegExp(needle, flags) };
+      } catch (err) {
+        return { error: err.message };
+      }
+    }
+    const pattern = needle.split(/\s+/).filter(Boolean).map(escapeRegExp).join('\\s+');
+    return pattern ? { re: new RegExp(pattern, flags) } : { error: 'empty' };
+  }
+
+  // Error message for an invalid regex entry, or null when it is valid.
+  function regexError(source) {
+    if (typeof source !== 'string' || !source) return 'Empty pattern';
+    const { error } = compilePattern(source, { regex: true });
+    if (error) return error;
+    return null;
+  }
+
   function findMatches(text, needle, options = {}) {
-    const { caseSensitive = false, wholeWord = false, limit = DEFAULT_LIMIT } = options;
+    const { caseSensitive = false, wholeWord = false, regex = false, limit = DEFAULT_LIMIT } = options;
     if (!text || !needle) return [];
 
-    const pattern = needle.split(/\s+/).filter(Boolean).map(escapeRegExp).join('\\s+');
-    if (!pattern) return [];
-    const re = new RegExp(pattern, caseSensitive ? 'gu' : 'giu');
+    const { re } = compilePattern(needle, { caseSensitive, regex });
+    if (!re) return [];
 
     const matches = [];
     let m;
     while ((m = re.exec(text)) !== null && matches.length < limit) {
       const start = m.index;
       const end = start + m[0].length;
+      if (end === start) {
+        // Empty match (e.g. /a*/): step past it so the loop always advances.
+        re.lastIndex = start + (charAt(text, start).length || 1);
+        continue;
+      }
       if (
         !wholeWord ||
         (!isWordChar(charBefore(text, start)) && !isWordChar(charAt(text, end)))
@@ -99,6 +126,7 @@
   const api = {
     prepareNeedle,
     findMatches,
+    regexError,
     isWordChar,
     isValidColor,
     contrastTextColor,

@@ -1,6 +1,9 @@
 // Highlights (1) every occurrence of the current selection and (2) every
 // watch-list entry, using the CSS Custom Highlight API. The page DOM is never
-// modified, apart from one <style> element holding the ::highlight() rules.
+// modified, apart from one <style> element (and an adopted stylesheet in
+// shadow roots) holding the ::highlight() rules.
+//
+// Runs in every frame (manifest all_frames); each frame handles its own text.
 (function () {
   'use strict';
 
@@ -11,36 +14,72 @@
   }
 
   const SELECTION_NAME = 'ext-select-text';
+  const CURRENT_NAME = 'ext-select-text-current';
+  const CURRENT_COLOR = '#3D6B8C'; // fjord
   const DEBOUNCE_MS = 150;
+  const isTop = window === window.top;
 
   // Start with defaults; replaced by stored settings as soon as they load.
   let settings = S.normalizeSettings(S.DEFAULTS);
 
   // Elements whose text is never searched (and whose subtree is skipped).
+  // Iframes have their own copy of this script.
   const SKIP_TAGS = new Set([
     'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'TEXTAREA', 'INPUT', 'SELECT',
-    'OPTION', 'IFRAME', 'OBJECT', 'SVG', 'CANVAS', 'VIDEO', 'AUDIO', 'HEAD',
+    'OPTION', 'IFRAME', 'FRAME', 'OBJECT', 'SVG', 'CANVAS', 'VIDEO', 'AUDIO', 'HEAD',
   ]);
 
+  // The site the user sees: the top page's host, also inside iframes, so
+  // excluding a site also covers the frames embedded in it.
+  function siteHost() {
+    const origins = location.ancestorOrigins;
+    if (origins && origins.length) {
+      try { return new URL(origins[origins.length - 1]).hostname; } catch { /* fall through */ }
+    }
+    return location.hostname;
+  }
+
+  function isActive() {
+    return settings.enabled && !S.isSiteExcluded(siteHost(), settings.excludedSites);
+  }
+
   // ---------- Highlight styles ----------
-  // One stylesheet for every highlight we own. Colors are validated by
-  // settings.js and names are built from safe ids, so the CSS text cannot be
-  // used for injection.
+  // Colors are validated by settings.js and names are built from safe ids, so
+  // the CSS text cannot be used for injection. ::highlight() rules do not
+  // cross into shadow trees, so shadow roots adopt a copy of the sheet.
 
   let styleEl = null;
   let watchStyle = ''; // rules for the current watch groups
+  const shadowSheet = new CSSStyleSheet();
+
+  function rule(name, color, text) {
+    const c = M.isValidColor(color) ? color : '#FFFF00';
+    return `::highlight(${name}) { background-color: ${c}; color: ${text || M.contrastTextColor(c)}; }`;
+  }
+
   function writeStyles() {
-    const rule = (name, color) => {
-      const c = M.isValidColor(color) ? color : '#FFFF00';
-      return `::highlight(${name}) { background-color: ${c}; color: ${M.contrastTextColor(c)}; }`;
-    };
-    const css = rule(SELECTION_NAME, settings.color) + '\n' + watchStyle;
+    const css = [
+      rule(SELECTION_NAME, settings.color),
+      watchStyle,
+      rule(CURRENT_NAME, CURRENT_COLOR, '#ffffff'),
+    ].join('\n');
     if (!styleEl) {
       styleEl = document.createElement('style');
       styleEl.dataset.extSelectText = '';
       (document.head || document.documentElement).appendChild(styleEl);
     }
-    if (styleEl.textContent !== css) styleEl.textContent = css; // never innerHTML
+    if (styleEl.textContent !== css) {
+      styleEl.textContent = css; // never innerHTML
+      shadowSheet.replaceSync(css);
+    }
+  }
+
+  function adoptInto(shadowRoot) {
+    try {
+      if (!shadowRoot.adoptedStyleSheets.includes(shadowSheet)) {
+        shadowRoot.adoptedStyleSheets.push(shadowSheet);
+      }
+    } catch { /* closed or exotic root: highlights there stay unstyled */ }
   }
 
   // ---------- Page text index ----------
@@ -48,10 +87,27 @@
   // several elements (e.g. "a <b>very</b> long sentence") matches. A "\n"
   // separator is inserted at <br> and between different block elements,
   // mirroring the line breaks that selection.toString() produces.
+  // Shadow roots (open, and closed via chrome.dom) are indexed in place.
 
-  function buildIndex(root) {
+  function shadowRootOf(el) {
+    if (el.shadowRoot) return el.shadowRoot;
+    try {
+      return globalThis.chrome?.dom?.openOrClosedShadowRoot?.(el) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function parentAcrossShadow(el) {
+    if (el.parentElement) return el.parentElement;
+    const parent = el.parentNode;
+    return parent && parent.host ? parent.host : null;
+  }
+
+  function buildIndex(body) {
     const parts = [];
     const nodes = []; // { node, start } where start is the offset in the joined text
+    const shadowRoots = [];
     let length = 0;
     let lastBlock = null;
     const displayCache = new Map();
@@ -65,45 +121,54 @@
       return d;
     };
     const blockAncestor = (el) => {
-      while (el && el !== root) {
+      while (el && el !== body) {
         if (!displayOf(el).startsWith('inline')) return el;
-        el = el.parentElement;
+        el = parentAcrossShadow(el);
       }
-      return root;
+      return body;
     };
     const addSeparator = () => {
       parts.push('\n');
       length += 1;
     };
 
-    const walker = document.createTreeWalker(
-      root,
-      NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
-      {
-        acceptNode(node) {
-          if (node.nodeType === Node.TEXT_NODE) {
-            return node.data.length ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
-          }
-          if (SKIP_TAGS.has(node.tagName.toUpperCase())) return NodeFilter.FILTER_REJECT;
-          if (node.checkVisibility && !node.checkVisibility()) return NodeFilter.FILTER_REJECT;
-          return node.tagName === 'BR' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
-        },
+    const filter = {
+      acceptNode(node) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          return node.data.length ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+        }
+        if (SKIP_TAGS.has(node.tagName.toUpperCase())) return NodeFilter.FILTER_REJECT;
+        if (node.checkVisibility && !node.checkVisibility()) return NodeFilter.FILTER_REJECT;
+        if (node.tagName === 'BR' || shadowRootOf(node)) return NodeFilter.FILTER_ACCEPT;
+        return NodeFilter.FILTER_SKIP;
       },
-    );
+    };
 
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        addSeparator(); // <br>
-        continue;
+    const walkRoot = (root) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, filter);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          if (node.tagName === 'BR') {
+            addSeparator();
+            continue;
+          }
+          const shadow = shadowRootOf(node);
+          if (shadow) {
+            shadowRoots.push(shadow);
+            walkRoot(shadow); // then the walker continues into slotted light DOM
+          }
+          continue;
+        }
+        const block = blockAncestor(node.parentElement || parentAcrossShadow(node));
+        if (lastBlock && block !== lastBlock) addSeparator();
+        lastBlock = block;
+        nodes.push({ node, start: length });
+        parts.push(node.data);
+        length += node.data.length;
       }
-      const block = blockAncestor(node.parentElement);
-      if (lastBlock && block !== lastBlock) addSeparator();
-      lastBlock = block;
-      nodes.push({ node, start: length });
-      parts.push(node.data);
-      length += node.data.length;
-    }
-    return { text: parts.join(''), nodes };
+    };
+    walkRoot(body);
+    return { text: parts.join(''), nodes, shadowRoots };
   }
 
   // Find the text node containing `offset` (binary search). `end` = true
@@ -121,26 +186,49 @@
     return { node: entry.node, offset: offset - entry.start };
   }
 
-  // Matches -> Ranges. Needles are trimmed, so start and end-1 always fall
-  // inside text nodes, never on an inserted separator.
-  function toRanges(index, matches) {
-    return matches.map(({ start, end }) => {
+  // Matches -> hits ({ range, start }). Needles are trimmed, so start and
+  // end-1 fall inside text nodes, never on an inserted separator. A Range
+  // cannot cross a shadow boundary, so such matches are dropped.
+  function toHits(index, matches) {
+    const hits = [];
+    for (const { start, end } of matches) {
       const a = locate(index.nodes, start, false);
       const b = locate(index.nodes, end, true);
+      if (a.node.getRootNode() !== b.node.getRootNode()) continue;
       const range = new Range();
       range.setStart(a.node, a.offset);
       range.setEnd(b.node, b.offset);
-      return range;
-    });
+      hits.push({ range, start });
+    }
+    return hits;
   }
 
   function currentIndex() {
     if (!document.body) return null;
     const index = buildIndex(document.body);
+    for (const root of index.shadowRoots) {
+      adoptInto(root);
+      observeRoot(root);
+    }
     return index.nodes.length ? index : null;
   }
 
+  // ---------- Counts (toolbar badge) ----------
+
+  let lastCounts = '';
+  function reportCounts(selection, watch) {
+    const key = `${selection}/${watch}`;
+    if (key === lastCounts) return;
+    lastCounts = key;
+    try {
+      chrome.runtime.sendMessage({ type: 'counts', selection, watch, top: isTop }).catch(() => {});
+    } catch { /* extension reloaded: this script is orphaned */ }
+  }
+
   // ---------- Selection highlighting ----------
+
+  let selectionHits = [];
+  let watchHits = [];
 
   function selectionIsEditable(sel) {
     const el = sel.anchorNode && (sel.anchorNode.nodeType === Node.ELEMENT_NODE
@@ -151,11 +239,14 @@
 
   function clearSelectionHighlight() {
     CSS.highlights.delete(SELECTION_NAME);
+    selectionHits = [];
+    resetCurrent();
+    reportCounts(0, watchHits.length);
   }
 
   function updateSelection() {
     const sel = document.getSelection();
-    if (!sel || sel.isCollapsed || sel.rangeCount === 0 || selectionIsEditable(sel)) {
+    if (!isActive() || !sel || sel.isCollapsed || sel.rangeCount === 0 || selectionIsEditable(sel)) {
       clearSelectionHighlight();
       return;
     }
@@ -165,18 +256,21 @@
       clearSelectionHighlight();
       return;
     }
-    const ranges = toRanges(index, M.findMatches(index.text, needle, {
+    const hits = toHits(index, M.findMatches(index.text, needle, {
       caseSensitive: settings.caseSensitive,
       wholeWord: settings.wholeWord,
     }));
-    if (!ranges.length) {
+    if (!hits.length) {
       clearSelectionHighlight();
       return;
     }
     writeStyles();
-    const highlight = new Highlight(...ranges);
+    const highlight = new Highlight(...hits.map((h) => h.range));
     highlight.priority = 1; // draw the selection on top of watch-list highlights
     CSS.highlights.set(SELECTION_NAME, highlight);
+    selectionHits = hits;
+    resetCurrent();
+    reportCounts(hits.length, watchHits.length);
   }
 
   // ---------- Watch list highlighting ----------
@@ -184,28 +278,30 @@
   let watchNames = new Set(); // highlight names currently registered by us
 
   function updateWatchList() {
-    const groups = S.watchGroups(settings);
+    const groups = isActive() ? S.watchGroups(settings) : [];
+    syncObserver(groups.length > 0); // before indexing, so shadow roots get observed too
     const index = groups.length ? currentIndex() : null;
     const nextNames = new Set();
     const rules = [];
+    const allHits = [];
 
     if (index) {
       for (const group of groups) {
-        const ranges = [];
+        const hits = [];
         for (const entry of group.entries) {
-          const needle = M.prepareNeedle(entry.text, 1);
+          const needle = entry.regex ? entry.text : M.prepareNeedle(entry.text, 1);
           if (!needle) continue;
-          const matches = M.findMatches(index.text, needle, {
+          hits.push(...toHits(index, M.findMatches(index.text, needle, {
             caseSensitive: entry.caseSensitive,
             wholeWord: entry.wholeWord,
-          });
-          ranges.push(...toRanges(index, matches));
+            regex: entry.regex,
+          })));
         }
-        if (!ranges.length) continue;
-        CSS.highlights.set(group.name, new Highlight(...ranges));
+        if (!hits.length) continue;
+        CSS.highlights.set(group.name, new Highlight(...hits.map((h) => h.range)));
         nextNames.add(group.name);
-        rules.push(`::highlight(${group.name}) { background-color: ${group.color}; ` +
-          `color: ${M.contrastTextColor(group.color)}; }`);
+        rules.push(rule(group.name, group.color));
+        allHits.push(...hits);
       }
     }
 
@@ -215,7 +311,52 @@
     watchNames = nextNames;
     watchStyle = rules.join('\n');
     if (nextNames.size || styleEl) writeStyles();
-    syncObserver(groups.length > 0);
+
+    allHits.sort((a, b) => a.start - b.start);
+    if (!selectionHits.length && watchHits.length !== allHits.length) resetCurrent();
+    watchHits = allHits;
+    reportCounts(selectionHits.length, watchHits.length);
+  }
+
+  function clearAll() {
+    clearSelectionHighlight();
+    for (const name of watchNames) CSS.highlights.delete(name);
+    watchNames = new Set();
+    watchHits = [];
+    syncObserver(false);
+    reportCounts(0, 0);
+  }
+
+  // ---------- Jump between matches ----------
+  // Navigates the selection's matches if there is a selection, otherwise the
+  // watch-list matches, in page order. The current match is drawn on top.
+
+  let currentIndexInHits = -1;
+
+  function resetCurrent() {
+    currentIndexInHits = -1;
+    CSS.highlights.delete(CURRENT_NAME);
+  }
+
+  function navigate(direction) {
+    const hits = selectionHits.length ? selectionHits : watchHits;
+    if (!hits.length) return { index: 0, count: 0 };
+    const n = hits.length;
+    if (currentIndexInHits < 0) currentIndexInHits = direction > 0 ? 0 : n - 1;
+    else currentIndexInHits = (currentIndexInHits + direction + n) % n;
+
+    const { range } = hits[currentIndexInHits];
+    writeStyles();
+    const highlight = new Highlight(range);
+    highlight.priority = 2;
+    CSS.highlights.set(CURRENT_NAME, highlight);
+
+    const el = range.startContainer.parentElement;
+    if (el) {
+      const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
+    }
+    return { index: currentIndexInHits + 1, count: n };
   }
 
   // ---------- Re-scan when the page changes ----------
@@ -232,16 +373,25 @@
   });
 
   const observer = new MutationObserver(() => scheduler.notify());
+  const observerOptions = { childList: true, subtree: true, characterData: true };
   let observing = false;
+  let observedRoots = new WeakSet();
+
+  function observeRoot(root) {
+    if (!observing || observedRoots.has(root)) return;
+    observer.observe(root, observerOptions);
+    observedRoots.add(root);
+  }
 
   function syncObserver(wanted) {
     if (wanted && !observing && document.body) {
       // Our own <style> lives in <head>, outside the observed subtree, so
       // updating it cannot trigger a re-scan loop.
-      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
       observing = true;
+      observeRoot(document.body);
     } else if (!wanted && observing) {
       observer.disconnect();
+      observedRoots = new WeakSet();
       scheduler.cancel();
       observing = false;
     }
@@ -262,18 +412,47 @@
     timer = setTimeout(updateSelection, DEBOUNCE_MS);
   });
 
+  function applySettings() {
+    if (!isActive()) {
+      clearAll();
+      return;
+    }
+    updateWatchList();
+    updateSelection(); // re-apply to the current selection with the new settings
+  }
+
   function loadSettings() {
     chrome.storage.sync.get(S.DEFAULTS).then((raw) => {
       settings = S.normalizeSettings(raw);
-      updateWatchList();
-      updateSelection(); // re-apply to the current selection with the new settings
+      applySettings();
     }).catch(() => { /* extension reloaded or storage unavailable: keep defaults */ });
   }
 
   if (globalThis.chrome && chrome.storage) {
+    if (isTop) {
+      // New page: tell the badge to forget the previous page's counts.
+      try { chrome.runtime.sendMessage({ type: 'counts', selection: 0, watch: 0, top: true, reset: true }).catch(() => {}); } catch { /* orphaned */ }
+      lastCounts = '0/0';
+    }
     loadSettings();
     chrome.storage.onChanged.addListener((_changes, area) => {
       if (area === 'sync') loadSettings();
+    });
+
+    // Requests from the background script and the popup. Only the top frame
+    // answers, so each request gets exactly one response.
+    chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      if (!isTop || !message || typeof message.type !== 'string') return undefined;
+      if (message.type === 'navigate') {
+        sendResponse(isActive() ? navigate(message.direction === -1 ? -1 : 1) : { index: 0, count: 0 });
+      } else if (message.type === 'pageInfo') {
+        const sel = document.getSelection();
+        sendResponse({
+          host: siteHost(),
+          selection: sel ? sel.toString().trim().slice(0, S.MAX_ENTRY_LENGTH) : '',
+        });
+      }
+      return undefined;
     });
   }
 })();

@@ -24,7 +24,43 @@
     <li>Swedish: är värld är</li>
   </ul>
 
+  <p id="cves">Advisories: CVE-2024-3094 and cve-2021-44228, but not CVE-24-1.</p>
+
+  <!-- Web components: text inside open and closed shadow roots -->
+  <open-card id="openCard"></open-card>
+  <closed-card id="closedCard"></closed-card>
+
+  <!-- Frames: same-origin srcdoc, and a cross-origin page (other hostname) -->
+  <iframe id="sameFrame" title="same-origin frame" srcdoc="<p>Same-origin frame: fjord light</p>"></iframe>
+  <iframe id="crossFrame" title="cross-origin frame"></iframe>
+
   <p class="hidden">The quick (brown) fox &mdash; hidden copy that must not match.</p>
   <textarea>The quick (brown) fox in a textarea is out of scope.</textarea>
+  <script>
+    class OpenCard extends HTMLElement {
+      constructor() {
+        super();
+        const root = this.attachShadow({ mode: 'open' });
+        const p = document.createElement('p');
+        p.textContent = 'Open shadow root: fjord light';
+        root.append(p);
+      }
+    }
+    class ClosedCard extends HTMLElement {
+      constructor() {
+        super();
+        const root = this.attachShadow({ mode: 'closed' });
+        const p = document.createElement('p');
+        p.textContent = 'Closed shadow root: fjord light';
+        root.append(p);
+      }
+    }
+    customElements.define('open-card', OpenCard);
+    customElements.define('closed-card', ClosedCard);
+    // Same server, other hostname = other origin.
+    const other = location.hostname === 'localhost' ? '127.0.0.1' : 'localhost';
+    document.getElementById('crossFrame').src =
+      `${location.protocol}//${other}:${location.port}/tests/fixtures/frame.html`;
+  </script>
 </body>
 </html>

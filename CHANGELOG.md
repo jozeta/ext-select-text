@@ -4,6 +4,21 @@ All notable changes to ext-select-text are listed here, newest first.
 
 ## [Unreleased]
 
+### 0.2.0
+
+- Match count on the toolbar badge, and **Alt+Shift+↓ / ↑** to jump between matches.
+- Main on/off switch, and per-site exclusions ("Highlight on this site") with a list of excluded
+  sites.
+- Text inside web components (open and closed shadow DOM) and iframes, including cross-origin
+  ones, is now searched.
+- Add to the watch list by right-clicking a selection, or with "Add selected text" in the popup.
+- Watch-list entries can be turned off without deleting them.
+- Pattern entries: a watch-list entry can be a regular expression; invalid ones are flagged.
+- The popup updates live when settings change elsewhere (context menu, another settings window).
+- New permission: `contextMenus`. Minimum browser version is now 110.
+
+### 0.1.0
+
 - New Nordic "Fjord" design for the settings popup: switches, round color swatches, custom line
   icons, an empty-state illustration and clearer status messages, in light and dark mode.
 - Extension icon (a highlighted word reflected in water) for the toolbar and extensions page.

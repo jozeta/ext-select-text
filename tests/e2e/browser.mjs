@@ -120,6 +120,20 @@ export async function launch({ extDir } = {}) {
       tabs.push(tab);
       return tab;
     },
+    // The extension's service worker (badge, commands, context menu).
+    async worker(extId) {
+      for (let i = 0; i < 50; i++) {
+        const list = await (await fetch(`${base}/json/list`)).json();
+        const sw = list.find((t) => t.type === 'service_worker' && t.url.startsWith(`chrome-extension://${extId}/`));
+        if (sw) {
+          const conn = await connect(sw.webSocketDebuggerUrl);
+          tabs.push(conn);
+          return conn;
+        }
+        await wait(200);
+      }
+      throw new Error('Extension service worker not found');
+    },
     async close() {
       for (const t of tabs) t.close();
       proc.kill();

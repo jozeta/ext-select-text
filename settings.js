@@ -7,8 +7,11 @@
   const MIN_LENGTH_RANGE = [1, 100];
   const MAX_ENTRY_LENGTH = 500;
   const MAX_ENTRIES = 200;
+  const MAX_EXCLUDED_SITES = 500;
 
   const DEFAULTS = Object.freeze({
+    enabled: true,
+    excludedSites: [],
     color: '#FFFF00',
     minLength: 3,
     caseSensitive: false,
@@ -31,7 +34,43 @@
       caseSensitive: bool(e.caseSensitive, false),
       wholeWord: bool(e.wholeWord, false),
       color: color(e.color, DEFAULTS.watchColor),
+      enabled: bool(e.enabled, true),
+      regex: bool(e.regex, false),
     };
+  }
+
+  // Accepts a hostname or a pasted URL ("https://www.Example.com/x") and
+  // returns a lowercase hostname, or null if it is not a plausible one.
+  function normalizeHost(value) {
+    if (typeof value !== 'string') return null;
+    let h = value.trim().toLowerCase();
+    if (!h) return null;
+    if (/^[a-z][a-z0-9+.-]*:\/\//.test(h)) {
+      try { h = new URL(h).hostname; } catch { return null; }
+    }
+    h = h.replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/\.$/, '');
+    if (h.length > 253 || !/^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(h)) return null;
+    return h;
+  }
+
+  // A site is excluded when its hostname equals an entry or is a subdomain
+  // of it ("example.com" also covers "www.example.com").
+  function isSiteExcluded(hostname, excludedSites) {
+    const h = normalizeHost(hostname);
+    if (!h) return false;
+    return (excludedSites || []).some((site) => h === site || h.endsWith(`.${site}`));
+  }
+
+  // Adds `text` to the watch list, as the popup and the context menu both do.
+  // Returns { watchList, entry } or { error: 'empty' | 'duplicate' | 'full' }.
+  function addWatchEntry(settings, text, makeId = newEntryId) {
+    const clean = typeof text === 'string' ? text.trim().slice(0, MAX_ENTRY_LENGTH) : '';
+    if (!clean) return { error: 'empty' };
+    const list = settings.watchList || [];
+    if (list.some((e) => e.text.toLowerCase() === clean.toLowerCase())) return { error: 'duplicate' };
+    if (list.length >= MAX_ENTRIES) return { error: 'full' };
+    const entry = normalizeEntry({ id: makeId(), text: clean, color: nextEntryColor(list) });
+    return { watchList: [...list, entry], entry };
   }
 
   function normalizeSettings(raw) {
@@ -52,7 +91,12 @@
         return { ...e, id };
       });
 
+    const excludedSites = [...new Set((Array.isArray(r.excludedSites) ? r.excludedSites : [])
+      .map(normalizeHost).filter(Boolean))].slice(0, MAX_EXCLUDED_SITES);
+
     return {
+      enabled: bool(r.enabled, DEFAULTS.enabled),
+      excludedSites,
       color: color(r.color, DEFAULTS.color),
       minLength,
       caseSensitive: bool(r.caseSensitive, DEFAULTS.caseSensitive),
@@ -69,7 +113,7 @@
   // `name` is used in ::highlight(name), so it is built only from safe ids.
   const WATCH_PREFIX = 'ext-select-text-w';
   function watchGroups(settings) {
-    const list = settings.watchList || [];
+    const list = (settings.watchList || []).filter((e) => e.enabled !== false);
     if (!list.length) return [];
     if (settings.watchColorMode === 'perEntry') {
       return list.map((e) => ({ name: `${WATCH_PREFIX}-${e.id}`, color: e.color, entries: [e] }));
@@ -107,6 +151,9 @@
     watchGroups,
     newEntryId,
     nextEntryColor,
+    addWatchEntry,
+    normalizeHost,
+    isSiteExcluded,
     ENTRY_PALETTE,
     WATCH_PREFIX,
     MIN_LENGTH_RANGE,

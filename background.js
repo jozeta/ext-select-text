@@ -1,0 +1,123 @@
+// Service worker: toolbar badge with match counts, keyboard shortcuts for
+// jumping between matches, and the "Add to watch list" context menu.
+'use strict';
+
+importScripts('settings.js');
+const S = globalThis.SelectTextSettings;
+
+const BADGE_SELECTION = '#3D6B8C'; // fjord: matches of the current selection
+const BADGE_WATCH = '#6B7682'; // mist: watch-list matches
+const MENU_ID = 'add-to-watch-list';
+
+// ---------- Badge ----------
+// Counts arrive per frame; the badge shows the tab's total. Selection
+// matches win over watch-list matches while something is selected.
+
+const counts = new Map(); // tabId -> Map(frameId -> { selection, watch })
+
+function badgeText(n) {
+  if (!n) return '';
+  return n > 999 ? '999+' : String(n);
+}
+
+async function updateBadge(tabId) {
+  const frames = counts.get(tabId);
+  let selection = 0;
+  let watch = 0;
+  if (frames) {
+    for (const c of frames.values()) {
+      selection += c.selection;
+      watch += c.watch;
+    }
+  }
+  const showSelection = selection > 0;
+  const n = showSelection ? selection : watch;
+  try {
+    await chrome.action.setBadgeText({ tabId, text: badgeText(n) });
+    if (n) {
+      await chrome.action.setBadgeBackgroundColor({ tabId, color: showSelection ? BADGE_SELECTION : BADGE_WATCH });
+      if (chrome.action.setBadgeTextColor) await chrome.action.setBadgeTextColor({ tabId, color: '#FFFFFF' });
+    }
+    await chrome.action.setTitle({
+      tabId,
+      title: n
+        ? `Select Text Highlighter: ${n} ${showSelection ? 'matches of your selection' : 'watch-list matches'}`
+        : 'Select Text Highlighter settings',
+    });
+  } catch { /* tab closed meanwhile */ }
+}
+
+const toCount = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
+
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (!message || message.type !== 'counts' || !sender.tab) return;
+  const tabId = sender.tab.id;
+  const frameId = sender.frameId ?? 0;
+  // A new top-level page: forget the previous page's frames.
+  if (message.top && message.reset) counts.delete(tabId);
+  if (!counts.has(tabId)) counts.set(tabId, new Map());
+  counts.get(tabId).set(frameId, { selection: toCount(message.selection), watch: toCount(message.watch) });
+  updateBadge(tabId);
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => counts.delete(tabId));
+
+// ---------- Jump between matches ----------
+
+async function handleCommand(command, tab) {
+  const direction = command === 'previous-match' ? -1 : command === 'next-match' ? 1 : 0;
+  if (!direction || !tab || tab.id === undefined) return null;
+  try {
+    const result = await chrome.tabs.sendMessage(tab.id, { type: 'navigate', direction }, { frameId: 0 });
+    if (result && result.count) {
+      await chrome.action.setTitle({ tabId: tab.id, title: `Match ${result.index} of ${result.count}` });
+    }
+    return result;
+  } catch {
+    return null; // no content script on this page (e.g. chrome:// pages)
+  }
+}
+
+chrome.commands.onCommand.addListener((command, tab) => { handleCommand(command, tab); });
+
+// ---------- "Add to watch list" from the page ----------
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.create({
+    id: MENU_ID,
+    title: 'Add “%s” to watch list',
+    contexts: ['selection'],
+  });
+});
+
+async function addToWatchList(text) {
+  const settings = S.normalizeSettings(await chrome.storage.sync.get(S.DEFAULTS));
+  const result = S.addWatchEntry(settings, text);
+  if (result.error) return result;
+  await chrome.storage.sync.set({ watchList: result.watchList });
+  return result;
+}
+
+async function flashBadge(tabId, text) {
+  if (tabId === undefined) return;
+  try {
+    await chrome.action.setBadgeBackgroundColor({ tabId, color: BADGE_SELECTION });
+    await chrome.action.setBadgeText({ tabId, text });
+  } catch { return; }
+  setTimeout(() => updateBadge(tabId), 1500);
+}
+
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId !== MENU_ID) return;
+  let result;
+  try {
+    result = await addToWatchList(info.selectionText);
+  } catch {
+    result = { error: 'save' }; // e.g. storage.sync quota exceeded
+  }
+  flashBadge(tab?.id, result.error ? (result.error === 'duplicate' ? '=' : '!') : '+');
+});
+
+// Exposed for the end-to-end tests (they call these from the worker context).
+globalThis.handleCommand = handleCommand;
+globalThis.addToWatchList = addToWatchList;

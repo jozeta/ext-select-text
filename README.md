@@ -16,10 +16,25 @@ list of words and sentences that are highlighted automatically on every website.
   works for whole sentences and paragraphs, even when they span bold, links or line breaks.
   Matching ignores case by default and treats any spaces, tabs or line breaks as equal.
   Highlights clear when the selection is cleared or shorter than the minimum.
+- **Match count and jumping.** The toolbar badge shows how many matches the page has: your
+  selection's matches in fjord blue, or the watch list's in grey when nothing is selected. Press
+  **Alt+Shift+↓** / **Alt+Shift+↑** to jump to the next / previous match (change the keys at
+  `chrome://extensions/shortcuts`).
 - **Watch list.** Add words or sentences that are highlighted automatically on every website,
-  including content that loads later (single-page apps, infinite scroll). Each entry has its own
-  case-sensitive (**Aa**) and whole-words (**W**) switch. Use one color for all entries or a
-  custom color per entry.
+  including content that loads later (single-page apps, infinite scroll). Add them in the popup,
+  with **Add selected text** in the popup, or by right-clicking a selection and choosing
+  **Add to watch list**. Each entry has its own switches:
+  - on/off, to pause an entry without deleting it
+  - **.\*** pattern: treat the entry as a regular expression, e.g. `CVE-\d{4}-\d+`
+    (invalid patterns are flagged in red and skipped)
+  - **Aa** match case, and **|–|** whole words only
+
+  Use one color for all entries or a custom color per entry.
+- **Pause and per-site exclusions.** A main switch turns all highlighting off. "Highlight on
+  *this site*" excludes the current site (and its subdomains and iframes); excluded sites are
+  listed in the popup and can be turned back on.
+- **Works inside web components and iframes.** Text in shadow DOM (open and closed) and in
+  iframes, including cross-origin ones, is searched too.
 - **Settings popup** from the toolbar icon (also the extension's options page). Changes apply to
   open tabs immediately.
 
@@ -27,14 +42,14 @@ list of words and sentences that are highlighted automatically on every website.
   | ------------------ | ------------------------- |
   | Highlight color    | bright yellow (`#FFFF00`) |
   | Minimum characters | 3                         |
-  | Case-sensitive     | off                       |
+  | Match case         | off                       |
   | Whole words only   | off                       |
 
-  | Watch list setting | Default                           |
-  | ------------------ | --------------------------------- |
-  | Color mode         | one color for all entries         |
-  | Shared color       | orange (`#FFA500`)                |
-  | Per entry          | case-sensitive off, whole words off |
+  | Watch list setting | Default                                         |
+  | ------------------ | ----------------------------------------------- |
+  | Color mode         | one color for all entries                       |
+  | Shared color       | orange (`#FFA500`)                              |
+  | Per entry          | on; pattern, match case and whole words off     |
 
 <p>
   <img src="docs/screenshots/popup-light.png" alt="Settings popup, light mode" width="300">
@@ -47,8 +62,8 @@ or `log_file`.
 
 ## Privacy and permissions
 
-- The only permission is `storage`, plus a content script on all pages (needed to read and
-  highlight page text).
+- Permissions: `storage` (settings) and `contextMenus` (the right-click "Add to watch list"),
+  plus a content script on all pages and frames (needed to read and highlight page text).
 - No network requests, analytics or remote code. Page text never leaves your browser.
 - Settings and the watch list are saved with `chrome.storage.sync`, so they follow your browser
   profile if sync is on.
@@ -57,8 +72,12 @@ or `log_file`.
 
 ## Limitations
 
-- Text inside input boxes and textareas, cross-origin iframes, PDFs and `chrome://` / `edge://`
-  pages is not highlighted.
+- Text inside input boxes and textareas, PDFs, `chrome://` / `edge://` pages and the extension
+  stores is not highlighted.
+- Each frame handles its own selection: selecting text inside an iframe highlights matches in that
+  frame only. Jumping between matches works in the top page.
+- A match that would cross a shadow-DOM boundary is not highlighted (browsers can't draw one).
+- Pattern entries run as written; a pathological regular expression can slow a page down.
 - At most 1000 highlights per selection or watch entry per page.
 - `chrome.storage.sync` limits the watch list to roughly 8 KB in total (about 100 short entries).
   The popup tells you if a save fails.

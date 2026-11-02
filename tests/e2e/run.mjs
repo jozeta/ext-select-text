@@ -116,8 +116,14 @@ try {
   });
 
   console.log('Settings popup');
-  const popup = await browser.newTab(`chrome-extension://${id}/popup.html`);
+  // The popup normally asks for the active tab; tests pass the page's tab id.
+  const sw = await browser.worker(id);
+  const tabId = await sw.evaluate(`chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(([t]) => t.id)`);
+  const popupUrl = `chrome-extension://${id}/popup.html?tabId=${tabId}`;
+  const popup = await browser.newTab(popupUrl);
   await page.send('Page.bringToFront');
+  const badge = () => sw.evaluate(`chrome.action.getBadgeText({ tabId: ${tabId} })`);
+  const allTexts = async () => Object.values(await page.evaluate(highlightsExpr)).flat();
 
   await step('popup shows the defaults', async () => {
     const v = await popup.evaluate(`({
@@ -195,20 +201,6 @@ try {
 
   if (takeScreenshots) {
     mkdirSync(shotsDir, { recursive: true });
-    // Popup in both color schemes
-    await popup.evaluate(popupRow(1, '[data-action="remove"]')); // drop LOG
-    await popup.evaluate(popupAdd('log'));
-    await popup.evaluate(popupAdd('lazy dogs'));
-    await popup.evaluate(popupRow(0, '[data-action="remove"]')); // drop "quick (brown) fox"
-    await popup.send('Page.bringToFront'); // transitions only finish in the visible tab
-    await popup.send('Emulation.setDeviceMetricsOverride', { width: 340, height: 640, deviceScaleFactor: 2, mobile: false });
-    for (const scheme of ['light', 'dark']) {
-      await popup.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
-      await popup.evaluate(`document.getElementById('status').textContent = ''`);
-      await wait(300);
-      const h = await popup.evaluate(`Math.ceil(document.querySelector('main').getBoundingClientRect().bottom)`);
-      writeFileSync(join(shotsDir, `popup-${scheme}.png`), await popup.screenshot({ x: 0, y: 0, width: 340, height: h }));
-    }
     // Page with a selection on top of the watch list
     await page.send('Page.bringToFront');
     await page.send('Emulation.setDeviceMetricsOverride', { width: 760, height: 420, deviceScaleFactor: 2, mobile: false });
@@ -219,7 +211,7 @@ try {
     await page.send('Emulation.clearDeviceMetricsOverride');
     await page.evaluate(`document.querySelector('textarea').style.display = ''`);
     await page.evaluate('getSelection().removeAllRanges()');
-    console.log('  (screenshots written to docs/screenshots/)');
+    console.log('  (page screenshot written to docs/screenshots/)');
   }
 
   console.log('Pages that change after loading');
@@ -271,6 +263,174 @@ try {
     assert.deepEqual(await page.evaluate(highlightsExpr), {});
     assert.equal(await popup.evaluate(`document.getElementById('emptyList').hidden`), false);
   });
+  // ---------- New in 0.2.0 ----------
+
+  const rowByText = (text, selector) => `(async () => {
+    const li = [...document.querySelectorAll('#watchList li')]
+      .find((l) => l.querySelector('.text').textContent === ${JSON.stringify(text)});
+    li.querySelector(${JSON.stringify(selector)}).click();
+    ${settle(300)}
+  })()`;
+
+  console.log('Shadow DOM and frames');
+
+  await step('watch entries are found in open and closed shadow roots', async () => {
+    await popup.evaluate(popupAdd('fjord light'));
+    await page.send('Page.bringToFront');
+    const texts = await allTexts();
+    assert.equal(texts.filter((t) => t === 'fjord light').length, 2);
+  });
+
+  await step('watch entries are found in a same-origin iframe', async () => {
+    const n = await page.evaluate(`(async () => {
+      ${settle(300)}
+      const w = document.getElementById('sameFrame').contentWindow;
+      let n = 0;
+      for (const [, h] of w.CSS.highlights) n += h.size;
+      return n;
+    })()`);
+    assert.equal(n, 1);
+  });
+
+  await step('the badge counts matches in every frame, cross-origin too (2 + 1 + 1)', async () => {
+    await wait(300);
+    assert.equal(await badge(), '4');
+  });
+
+  await step('selecting text inside a shadow root highlights matches in other shadow roots', async () => {
+    await page.evaluate(`(() => {
+      const t = document.getElementById('openCard').shadowRoot.querySelector('p').firstChild;
+      const r = new Range(); r.setStart(t, 18); r.setEnd(t, t.data.length);
+      getSelection().removeAllRanges(); getSelection().addRange(r);
+    })()`);
+    const h = await page.evaluate(highlightsExpr);
+    assert.deepEqual(h['ext-select-text'], ['fjord light', 'fjord light']);
+    assert.equal(await badge(), '2'); // selection matches win over watch-list matches
+    await page.evaluate('getSelection().removeAllRanges()');
+  });
+
+  console.log('Match count and jumping between matches');
+
+  await step('next / previous walk the selection matches and wrap around', async () => {
+    await page.evaluate(selectExpr('li', 0, 3)); // "log" x4
+    await page.evaluate(highlightsExpr);
+    const go = (cmd) => sw.evaluate(`handleCommand('${cmd}', { id: ${tabId} })`);
+    assert.deepEqual(await go('next-match'), { index: 1, count: 4 });
+    assert.deepEqual(await go('next-match'), { index: 2, count: 4 });
+    assert.deepEqual(await go('previous-match'), { index: 1, count: 4 });
+    assert.deepEqual(await go('previous-match'), { index: 4, count: 4 });
+    const current = await page.evaluate(`[...CSS.highlights.get('ext-select-text-current')].map((r) => r.toString())`);
+    assert.deepEqual(current, ['log']);
+  });
+
+  await step('without a selection, jumping walks the watch-list matches', async () => {
+    await page.evaluate('getSelection().removeAllRanges()');
+    await page.evaluate(highlightsExpr);
+    const r = await sw.evaluate(`handleCommand('next-match', { id: ${tabId} })`);
+    assert.equal(r.count, 2); // top page only: the two shadow-root matches
+  });
+
+  console.log('Pause and per-site exclusions');
+
+  await step('the main switch pauses all highlighting and resumes it', async () => {
+    await popup.evaluate(popupSet('enabled', false));
+    await page.send('Page.bringToFront');
+    assert.deepEqual(await page.evaluate(highlightsExpr), {});
+    assert.equal(await badge(), '');
+    await popup.evaluate(popupSet('enabled', true));
+    await page.send('Page.bringToFront');
+    assert.ok((await allTexts()).includes('fjord light'));
+  });
+
+  await step('"Highlight on this site" excludes the site, including its iframes', async () => {
+    assert.equal(await popup.evaluate(`document.getElementById('siteLabel').textContent`), 'Highlight on 127.0.0.1');
+    await popup.evaluate(popupSet('siteEnabled', false));
+    await page.send('Page.bringToFront');
+    assert.deepEqual(await page.evaluate(highlightsExpr), {});
+    await wait(300);
+    assert.equal(await badge(), '');
+    const listed = await popup.evaluate(`[...document.querySelectorAll('#excludedList li span')].map((s) => s.textContent)`);
+    assert.deepEqual(listed, ['127.0.0.1']);
+  });
+
+  await step('removing a site from the excluded list turns it back on', async () => {
+    await popup.evaluate(`(async () => { document.querySelector('[data-action="unexclude"]').click(); ${settle(300)} })()`);
+    await page.send('Page.bringToFront');
+    assert.ok((await allTexts()).includes('fjord light'));
+    assert.equal(await popup.evaluate(`document.getElementById('siteEnabled').checked`), true);
+  });
+
+  console.log('Adding from the page, entry on/off, patterns');
+
+  await step('"Add to watch list" (context menu) adds the text; the open popup updates', async () => {
+    const r = await sw.evaluate(`addToWatchList('Advisories')`);
+    assert.equal(r.entry.text, 'Advisories');
+    assert.deepEqual(await sw.evaluate(`addToWatchList('advisories')`), { error: 'duplicate' });
+    await wait(300);
+    const rows = await popup.evaluate(`[...document.querySelectorAll('#watchList .text')].map((t) => t.textContent)`);
+    assert.ok(rows.includes('Advisories'));
+    await page.send('Page.bringToFront');
+    assert.ok((await allTexts()).includes('Advisories'));
+  });
+
+  await step('the popup offers to add the selected text', async () => {
+    await page.evaluate(selectExpr('#p1', 4, 21)); // "quick (brown) fox"
+    await popup.send('Page.reload');
+    await wait(800);
+    const preview = await popup.evaluate(`document.getElementById('addSelection').hidden ? null : document.getElementById('selectionPreview').textContent`);
+    assert.equal(preview, 'quick (brown) fox');
+    await popup.evaluate(`(async () => { document.getElementById('addSelection').click(); ${settle(300)} })()`);
+    const rows = await popup.evaluate(`[...document.querySelectorAll('#watchList .text')].map((t) => t.textContent)`);
+    assert.ok(rows.includes('quick (brown) fox'));
+    await page.evaluate('getSelection().removeAllRanges()');
+  });
+
+  await step('an entry can be turned off and on without deleting it', async () => {
+    await popup.evaluate(rowByText('Advisories', '[data-toggle="enabled"]'));
+    await page.send('Page.bringToFront');
+    assert.ok(!(await allTexts()).includes('Advisories'));
+    assert.equal(await popup.evaluate(`document.querySelectorAll('#watchList li.off').length`), 1);
+    await popup.evaluate(rowByText('Advisories', '[data-toggle="enabled"]'));
+    await page.send('Page.bringToFront');
+    assert.ok((await allTexts()).includes('Advisories'));
+  });
+
+  await step('pattern entries match with a regular expression', async () => {
+    await popup.evaluate(popupAdd('CVE-\\d{4}-\\d+'));
+    await popup.evaluate(rowByText('CVE-\\d{4}-\\d+', '[data-toggle="regex"]'));
+    await page.send('Page.bringToFront');
+    const texts = await allTexts();
+    assert.ok(texts.includes('CVE-2024-3094') && texts.includes('cve-2021-44228'));
+    assert.ok(!texts.includes('CVE-24-1'));
+  });
+
+  await step('an invalid pattern is flagged in the popup and ignored on the page', async () => {
+    await popup.evaluate(popupAdd('(unclosed'));
+    await popup.evaluate(rowByText('(unclosed', '[data-toggle="regex"]'));
+    const flagged = await popup.evaluate(`({
+      invalid: document.querySelectorAll('#watchList li.invalid').length,
+      status: document.getElementById('status').textContent,
+    })`);
+    assert.equal(flagged.invalid, 1);
+    assert.match(flagged.status, /^Pattern not valid/);
+    await page.send('Page.bringToFront');
+    assert.ok((await allTexts()).includes('fjord light')); // the rest still works
+  });
+
+  if (takeScreenshots) {
+    await popup.send('Page.bringToFront');
+    await popup.send('Emulation.setDeviceMetricsOverride', { width: 340, height: 900, deviceScaleFactor: 2, mobile: false });
+    await popup.evaluate(rowByText('(unclosed', '[data-action="remove"]'));
+    await popup.evaluate(rowByText('quick (brown) fox', '[data-action="remove"]'));
+    for (const scheme of ['light', 'dark']) {
+      await popup.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      await popup.evaluate(`document.getElementById('status').textContent = ''`);
+      await wait(300);
+      const h = await popup.evaluate(`Math.ceil(document.querySelector('main').getBoundingClientRect().bottom)`);
+      writeFileSync(join(shotsDir, `popup-${scheme}.png`), await popup.screenshot({ x: 0, y: 0, width: 340, height: h }));
+    }
+    console.log('  (popup screenshots written to docs/screenshots/)');
+  }
 } finally {
   await browser.close();
   server.close();
