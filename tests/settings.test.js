@@ -187,3 +187,26 @@ test('addWatchEntry adds, trims, refuses duplicates and empty text', () => {
   assert.deepEqual(addWatchEntry(s, '   '), { error: 'empty' });
   assert.deepEqual(addWatchEntry(s, undefined), { error: 'empty' });
 });
+
+test('updateWatchEntryText changes the text and keeps everything else', () => {
+  const { updateWatchEntryText } = require('../settings.js');
+  const s = normalizeSettings({
+    watchList: [
+      { id: 'a', text: 'fjord', color: '#123456', caseSensitive: true, regex: false, enabled: false },
+      { id: 'b', text: 'birch' },
+    ],
+  });
+  const r = updateWatchEntryText(s, 'a', '  fjord light  ');
+  assert.deepEqual(r.entry, { ...s.watchList[0], text: 'fjord light' });
+  assert.deepEqual(r.watchList.map((e) => e.text), ['fjord light', 'birch']); // order kept
+});
+
+test('updateWatchEntryText refuses empty text, duplicates and unknown ids', () => {
+  const { updateWatchEntryText } = require('../settings.js');
+  const s = normalizeSettings({ watchList: [{ id: 'a', text: 'fjord' }, { id: 'b', text: 'birch' }] });
+  assert.deepEqual(updateWatchEntryText(s, 'a', '   '), { error: 'empty' });
+  assert.deepEqual(updateWatchEntryText(s, 'a', 'BIRCH'), { error: 'duplicate' });
+  assert.deepEqual(updateWatchEntryText(s, 'zzz', 'x'), { error: 'missing' });
+  // changing only the case of its own text is allowed
+  assert.equal(updateWatchEntryText(s, 'a', 'Fjord').entry.text, 'Fjord');
+});

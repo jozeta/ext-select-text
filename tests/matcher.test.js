@@ -152,3 +152,27 @@ test('invalid regex gives no matches, and regexError explains why', () => {
 test('non-regex needles stay literal even with regex characters', () => {
   assert.deepEqual(starts(findMatches('a.c abc', 'a.c')), [0]);
 });
+
+// The pattern examples shown in the popup's watch-list help must really work.
+test('help popover pattern examples match what they promise', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'popup.html'), 'utf8');
+  const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const examples = [...html.matchAll(/<tr><td><code>(.*?)<\/code><\/td>/g)].map((m) => decode(m[1]));
+  const cases = {
+    'colou?r': { text: 'color colour colr', want: ['color', 'colour'] },
+    'log(in|out)': { text: 'login logout logs', want: ['login', 'logout'] },
+    '\\bcat\\b': { text: 'cat catalog bobcat cat.', want: ['cat', 'cat'] },
+    'the \\w+ fox': { text: 'the red fox and the quick fox', want: ['the red fox', 'the quick fox'] },
+    'error.*failed': { text: 'An error occurred and the job failed. ok', want: ['error occurred and the job failed'] },
+    'CVE-\\d{4}-\\d+': { text: 'CVE-2024-3094 CVE-24-1', want: ['CVE-2024-3094'] },
+    '\\d{3}-\\d{3}-\\d{4}': { text: 'call 555-123-4567 or 55-1234', want: ['555-123-4567'] },
+    '[A-ZÅÄÖ]{3,}': { text: 'NASA and ÅÄÖ but not Ok or AB', want: ['NASA', 'ÅÄÖ'], caseSensitive: true },
+  };
+  assert.deepEqual(examples.sort(), Object.keys(cases).sort(), 'every example in the popover has a test case');
+  for (const [pattern, c] of Object.entries(cases)) {
+    assert.equal(regexError(pattern), null, pattern);
+    const got = findMatches(c.text, pattern, { regex: true, caseSensitive: !!c.caseSensitive })
+      .map((m) => c.text.slice(m.start, m.end));
+    assert.deepEqual(got, c.want, pattern);
+  }
+});
