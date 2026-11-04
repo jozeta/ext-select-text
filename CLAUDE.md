@@ -165,3 +165,16 @@ highlight style option (underline/outline), Edge testing, store packaging, e2e i
 - Add or update tests with every behaviour change, and keep CI green.
 - Record user-visible changes under "Unreleased" in `CHANGELOG.md`.
 - Remote: private repo `jozeta/ext-select-text` (main). Don't push unless asked.
+
+## App standards
+
+This repo follows the app standards in `~/Desktop/code/tools/standards/STANDARDS.md` (rule IDs,
+severities; decisions and waivers in `.claude-standards`). `claude-check --repo .` checks it.
+
+```sh
+npm ci && npm run lint   # ESLint (dev-only), incl. the no-unsanitized rule; CI runs it too
+node --test              # the tests CI runs
+```
+
+Unsafe DOM sinks and unused variables are lint **warnings** for now (existing code); new code
+shouldn't add any. Errors (eval, undefined names, parse errors) fail CI.

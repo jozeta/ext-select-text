@@ -4,6 +4,7 @@ All notable changes to ext-select-text are listed here, newest first.
 
 ## [Unreleased]
 
+- ESLint (flat config, with the no-unsanitized rule) as a dev-only tool; CI runs `npm run lint`
 - Edit watch-list entries in place: click the text, Enter saves, Esc cancels. Empty text and
   duplicates are refused; color and switches are kept.
 - Info icon next to the watch-list heading: a help panel that explains the switches and shows

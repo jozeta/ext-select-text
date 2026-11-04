@@ -17,6 +17,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci
+      - name: Lint (ESLint, including the unsafe-DOM rule)
+        run: npm run lint
       - name: Syntax-check JavaScript
         run: |
           files=$(git ls-files '*.js' '*.mjs')
