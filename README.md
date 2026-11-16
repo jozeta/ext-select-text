@@ -123,9 +123,9 @@ node tests/e2e/run.mjs --screenshots     # same, and refresh docs/screenshots/
 No npm dependencies. The end-to-end tests need Chrome for Testing (branded Chrome no longer loads
 unpacked extensions from the command line). Install it with
 `npx @puppeteer/browsers install chrome@stable` or `npx playwright install chromium`, or point
-`CHROME_PATH` at it. The runner picks the newest Playwright build; Chrome for Testing
-158.0.8127.18 (Playwright `chromium-1254`) doesn't load the local test page on macOS, so the run
-stops with a message saying so: point `CHROME_PATH` at another build (156.0.8078.4 works). CI runs the unit tests, syntax-checks every `.js` file and validates JSON; the
+`CHROME_PATH` at it. Without `CHROME_PATH` the runner takes the newest installed build that can
+load a page from a local server and names any it skipped: Chrome for Testing 158.0.8127.18
+(Playwright `chromium-1254`) never loads `http://127.0.0.1` pages on macOS, so 156.0.8078.4 is used. CI runs the unit tests, syntax-checks every `.js` file and validates JSON; the
 end-to-end tests run locally.
 
 ## Design

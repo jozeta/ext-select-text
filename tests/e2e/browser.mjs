@@ -5,22 +5,24 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Chrome for Testing: $CHROME_PATH, or the newest copy installed by
-// `npx @puppeteer/browsers install chrome@stable` or Playwright.
-export function findChrome() {
-  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+// Chrome for Testing builds installed by `npx @puppeteer/browsers install chrome@stable` or
+// Playwright, newest first ($CHROME_PATH alone when it is set).
+export function findChromes() {
+  if (process.env.CHROME_PATH) return [process.env.CHROME_PATH];
   const candidates = [];
   const pw = join(homedir(), 'Library/Caches/ms-playwright');
   const pwLinux = join(homedir(), '.cache/ms-playwright');
   for (const base of [pw, pwLinux]) {
     if (!existsSync(base)) continue;
-    for (const dir of readdirSync(base).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) {
+    const dirs = readdirSync(base).filter((d) => /^chromium-\d+$/.test(d))
+      .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+    for (const dir of dirs) {
       candidates.push(
         join(base, dir, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'),
         join(base, dir, 'chrome-mac/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'),
@@ -29,8 +31,8 @@ export function findChrome() {
       );
     }
   }
-  const found = candidates.find((p) => existsSync(p));
-  if (!found) {
+  const found = candidates.filter((p) => existsSync(p));
+  if (!found.length) {
     throw new Error(
       'Chrome for Testing not found. Install it with `npx @puppeteer/browsers install chrome@stable` ' +
       'or `npx playwright install chromium`, or set CHROME_PATH.',
@@ -38,6 +40,8 @@ export function findChrome() {
   }
   return found;
 }
+
+export const findChrome = () => findChromes()[0];
 
 // Unpacked extension id = first 32 hex chars of sha256(path), mapped 0-f -> a-p.
 export function extensionId(extDir) {
@@ -91,8 +95,40 @@ async function connect(wsUrl) {
   return { send, evaluate, screenshot, close: () => ws.close() };
 }
 
-// Launch headless Chrome for Testing, optionally with an unpacked extension.
+// Launch headless Chrome for Testing, optionally with an unpacked extension. Without
+// $CHROME_PATH it takes the newest installed build that can load a page from a local
+// server; builds that can't (Chrome for Testing 158 on macOS 27 never loads
+// http://127.0.0.1 pages) are skipped and listed in `skipped`.
 export async function launch({ extDir } = {}) {
+  const paths = findChromes();
+  if (process.env.CHROME_PATH) return launchOne(paths[0], { extDir });
+  const probeDir = mkdtempSync(join(tmpdir(), 'ext-select-text-probe-'));
+  writeFileSync(join(probeDir, 'probe.html'), '<!doctype html><title>probe</title>');
+  const probe = await serve(probeDir);
+  const skipped = [];
+  try {
+    for (const path of paths) {
+      const browser = await launchOne(path, { extDir });
+      try {
+        await browser.newTab(`${probe.url}/probe.html`, 300, 25);
+        browser.skipped = skipped;
+        return browser;
+      } catch {
+        skipped.push(browser.version);
+        await browser.close();
+      }
+    }
+  } finally {
+    probe.close();
+    rmSync(probeDir, { recursive: true, force: true });
+  }
+  throw new Error(
+    `No installed Chrome for Testing build loads local pages (tried: ${skipped.join(', ')}). ` +
+    'Install another with `npx @puppeteer/browsers install chrome@stable`, or set CHROME_PATH.',
+  );
+}
+
+async function launchOne(chromePath, { extDir } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'ext-select-text-'));
   const port = 9300 + Math.floor(Math.random() * 600);
   const args = [
@@ -103,7 +139,7 @@ export async function launch({ extDir } = {}) {
     const dir = resolve(extDir);
     args.push(`--load-extension=${dir}`, `--disable-extensions-except=${dir}`);
   }
-  const proc = spawn(findChrome(), args, { stdio: 'ignore' });
+  const proc = spawn(chromePath, args, { stdio: 'ignore' });
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; ; i++) {
     try { await (await fetch(`${base}/json/version`)).json(); break; } catch {
@@ -115,10 +151,11 @@ export async function launch({ extDir } = {}) {
   const version = (await (await fetch(`${base}/json/version`)).json()).Browser;
   return {
     version,
+    skipped: [],
     // Opens a tab and waits until the page has really loaded. A browser build that
     // never loads the page leaves the tab on about:blank, and every test would then
     // fail with a confusing "null" error, so fail here with the reason instead.
-    async newTab(url, settleMs = 1000) {
+    async newTab(url, settleMs = 1000, tries = 50) {
       const t = await (await fetch(`${base}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })).json();
       await wait(settleMs);
       const tab = await connect(t.webSocketDebuggerUrl);
@@ -126,7 +163,7 @@ export async function launch({ extDir } = {}) {
       for (let i = 0; ; i++) {
         const state = await tab.evaluate(`location.href === 'about:blank' ? '' : document.readyState`);
         if (state === 'complete') break;
-        if (i >= 50) {
+        if (i >= tries) {
           throw new Error(
             `${version} did not load ${url} (the tab is still ${state ? 'loading' : 'on about:blank'}). ` +
             'This is the browser, not the extension: try another Chrome for Testing build with CHROME_PATH.',

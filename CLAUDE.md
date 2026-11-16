@@ -23,7 +23,8 @@ node scripts/render-icons.mjs         # icons/*.svg -> icons/icon-{16,32,48,128}
 # Chrome for Testing is found via $CHROME_PATH or the Playwright cache; branded Chrome no longer
 # accepts --load-extension. Run the e2e tests after any UI or content-script change.
 # Chrome for Testing 158.0.8127.18 (Playwright chromium-1254) never loads the localhost fixture
-# page on macOS; newTab() then stops the run with that message. Use CHROME_PATH=<chromium-1248>.
+# page on macOS; launch() probes each build with a local page and skips the ones that fail
+# (CHROME_PATH pins one build and skips the probe).
 ```
 
 CI (`.github/workflows/ci.yml`) runs `node --check` on every .js file, `node --test`, and

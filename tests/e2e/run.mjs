@@ -81,6 +81,7 @@ const server = await serve(root);
 const browser = await launch({ extDir: root });
 const id = extensionId(root);
 console.log(`Browser: ${browser.version}`);
+if (browser.skipped.length) console.log(`  (skipped, can't load local pages: ${browser.skipped.join(', ')})`);
 
 try {
   console.log('Selection highlighting');
