@@ -4,6 +4,8 @@ All notable changes to ext-select-text are listed here, newest first.
 
 ## [Unreleased]
 
+- e2e tests: print the browser in use, and stop with a clear message when the browser does not load the test page (Chrome for Testing 158.0.8127.18 on macOS never loads `http://127.0.0.1` pages, which showed up as 25 confusing failures); use `CHROME_PATH` to pick a working build
+
 ## [0.2.1] - 2026-11-12
 
 - The settings popup shows its version (read from `manifest.json`)

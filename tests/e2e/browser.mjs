@@ -112,12 +112,28 @@ export async function launch({ extDir } = {}) {
     }
   }
   const tabs = [];
+  const version = (await (await fetch(`${base}/json/version`)).json()).Browser;
   return {
+    version,
+    // Opens a tab and waits until the page has really loaded. A browser build that
+    // never loads the page leaves the tab on about:blank, and every test would then
+    // fail with a confusing "null" error, so fail here with the reason instead.
     async newTab(url, settleMs = 1000) {
       const t = await (await fetch(`${base}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })).json();
       await wait(settleMs);
       const tab = await connect(t.webSocketDebuggerUrl);
       tabs.push(tab);
+      for (let i = 0; ; i++) {
+        const state = await tab.evaluate(`location.href === 'about:blank' ? '' : document.readyState`);
+        if (state === 'complete') break;
+        if (i >= 50) {
+          throw new Error(
+            `${version} did not load ${url} (the tab is still ${state ? 'loading' : 'on about:blank'}). ` +
+            'This is the browser, not the extension: try another Chrome for Testing build with CHROME_PATH.',
+          );
+        }
+        await wait(200);
+      }
       return tab;
     },
     // The extension's service worker (badge, commands, context menu).
