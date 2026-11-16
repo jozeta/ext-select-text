@@ -343,7 +343,8 @@ input[type="number"] {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
-#status { color: var(--muted); font-size: 12px; }
+#status { color: var(--muted); font-size: 12px; flex: 1; }
+.version { color: var(--muted); font-size: 12px; }
 .text-button {
   display: inline-flex;
   align-items: center;

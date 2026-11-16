@@ -4,11 +4,25 @@ A Chrome and Edge extension (Manifest V3) that shows where text repeats on a pag
 a sentence or a whole paragraph, and every other occurrence is highlighted at once. Keep a watch
 list of words and sentences that are highlighted automatically on every website.
 
-**Status:** v0.1.0 in development, not yet published. Started 2026-11-02.
+**Status:** in development, not yet published. Started 2026-11-02.
+
+**Version 0.2.1** (from `manifest.json`; also shown in the settings popup)
+
+## What's new in 0.2.1
+
+- The settings popup shows its version number.
+- Watch-list entries can be edited in place, and an info icon explains the switches with pattern examples.
+- ESLint (dev-only) runs in CI.
+
+0.2.0 added the match count on the badge, per-site exclusions, shadow DOM and iframe search, the context-menu add and pattern entries. Older changes are in [CHANGELOG.md](CHANGELOG.md).
 
 <img src="icons/icon-128.png" alt="" width="64" height="64">
 
-![A page with the selected phrase highlighted in yellow and watch-list entries in their own colors](docs/screenshots/page.png)
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/page.png" alt="A page with the selected phrase highlighted in yellow and watch-list entries in their own colors" width="600"><br>A page with the selected phrase highlighted in yellow and watch-list entries in their own colors</td>
+  </tr>
+</table>
 
 ## Features
 
@@ -53,11 +67,13 @@ list of words and sentences that are highlighted automatically on every website.
   | Shared color       | orange (`#FFA500`)                              |
   | Per entry          | on; pattern, match case and whole words off     |
 
-<p>
-  <img src="docs/screenshots/popup-light.png" alt="Settings popup, light mode" width="300">
-  <img src="docs/screenshots/popup-dark.png" alt="Settings popup, dark mode" width="300">
-  <img src="docs/screenshots/popup-help.png" alt="Watch-list help panel with pattern examples" width="300">
-</p>
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/popup-light.png" alt="Settings popup, light mode" width="260"><br>Settings popup, light mode</td>
+    <td align="center"><img src="docs/screenshots/popup-dark.png" alt="Settings popup, dark mode" width="260"><br>Settings popup, dark mode</td>
+    <td align="center"><img src="docs/screenshots/popup-help.png" alt="Watch-list help panel with pattern examples" width="260"><br>Watch-list help panel with pattern examples</td>
+  </tr>
+</table>
 
 "Whole words" means letters (any language, including å, ä, ö), digits and `_` form words, while
 punctuation such as `-` and `'` does not. So whole-word "log" matches in `log-in` but not in `login`

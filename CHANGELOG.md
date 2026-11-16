@@ -4,13 +4,18 @@ All notable changes to ext-select-text are listed here, newest first.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-12
+
+- The settings popup shows its version (read from `manifest.json`)
+- README: current version, "What's new" and the screenshots as a captioned grid
+
 - ESLint (flat config, with the no-unsanitized rule) as a dev-only tool; CI runs `npm run lint`
 - Edit watch-list entries in place: click the text, Enter saves, Esc cancels. Empty text and
   duplicates are refused; color and switches are kept.
 - Info icon next to the watch-list heading: a help panel that explains the switches and shows
   pattern examples for words and sentences.
 
-### 0.2.0
+## [0.2.0]
 
 - Match count on the toolbar badge, and **Alt+Shift+↓ / ↑** to jump between matches.
 - Main on/off switch, and per-site exclusions ("Highlight on this site") with a list of excluded
@@ -23,7 +28,7 @@ All notable changes to ext-select-text are listed here, newest first.
 - The popup updates live when settings change elsewhere (context menu, another settings window).
 - New permission: `contextMenus`. Minimum browser version is now 110.
 
-### 0.1.0
+## [0.1.0]
 
 - New Nordic "Fjord" design for the settings popup: switches, round color swatches, custom line
   icons, an empty-state illustration and clearer status messages, in light and dark mode.

@@ -6,7 +6,7 @@
 //
 // Needs Chrome for Testing (see browser.mjs). No npm dependencies.
 import assert from 'node:assert/strict';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, serve, extensionId, wait } from './browser.mjs';
@@ -134,6 +134,11 @@ try {
       empty: !document.getElementById('emptyList').hidden,
     })`);
     assert.deepEqual(v, { color: '#ffff00', minLength: '3', caseSensitive: false, wholeWord: false, empty: true });
+  });
+
+  await step('popup shows the manifest version', async () => {
+    const shown = await popup.evaluate(`document.getElementById('version').textContent`);
+    assert.equal(shown, 'v' + JSON.parse(readFileSync(new URL('../../manifest.json', import.meta.url), 'utf8')).version);
   });
 
   await step('changing two settings quickly saves both', async () => {

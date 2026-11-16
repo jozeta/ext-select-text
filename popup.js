@@ -10,6 +10,9 @@
   const M = globalThis.SelectTextMatcher;
   const { DEFAULTS, normalizeSettings } = S;
   const $ = (id) => document.getElementById(id);
+
+  // The version comes from manifest.json, the one place it is set.
+  $('version').textContent = `v${chrome.runtime.getManifest().version}`;
   const fields = {
     color: $('color'),
     minLength: $('minLength'),
