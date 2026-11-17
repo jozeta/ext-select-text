@@ -1,2 +1,6 @@
 design=own
 design_decided=2026-11-08
+baseline=2026-11
+permission=storage: saves settings and the watch list in chrome.storage.sync and listens to storage.onChanged (settings.js, popup.js, content.js, background.js)
+permission=contextMenus: adds the "Add to watch list" right-click item (background.js chrome.contextMenus)
+permission=<all_urls>: the content script must run on every page and frame to highlight matching text (manifest content_scripts; content.js)

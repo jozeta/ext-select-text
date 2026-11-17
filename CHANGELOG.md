@@ -4,6 +4,12 @@ All notable changes to ext-select-text are listed here, newest first.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-11-17
+
+- Security hardening: Trusted Types (`require-trusted-types-for 'script'`) for the extension pages; the service worker's `importScripts('settings.js')` goes through one named policy (`ext-select-text-sw`, allowed with `trusted-types`); the code has no HTML sinks
+- CI: Semgrep, gitleaks, npm audit and dependency review workflow (`security.yml`, `.gitleaks.toml`)
+- `.claude-standards`: a reason for every permission, and the 2026-11 baseline
+- SECURITY.md: a threat model
 - e2e tests: print the browser in use, and stop with a clear message when the browser does not load the test page (Chrome for Testing 158.0.8127.18 on macOS never loads `http://127.0.0.1` pages, which showed up as 25 confusing failures); the runner now skips builds that can't load a local page and takes the newest one that can (`CHROME_PATH` still pins one)
 
 ## [0.2.1] - 2026-11-12

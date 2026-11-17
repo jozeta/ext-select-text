@@ -2,7 +2,15 @@
 // jumping between matches, and the "Add to watch list" context menu.
 'use strict';
 
-importScripts('settings.js');
+// Trusted Types (manifest CSP): importScripts() takes a TrustedScriptURL. One named policy that
+// only hands out the bundled settings.js.
+const scriptPolicy = trustedTypes.createPolicy('ext-select-text-sw', {
+  createScriptURL: (url) => {
+    if (url !== 'settings.js') throw new TypeError('importScripts: only settings.js is allowed');
+    return url;
+  },
+});
+importScripts(scriptPolicy.createScriptURL('settings.js'));
 const S = globalThis.SelectTextSettings;
 
 const BADGE_SELECTION = '#3D6B8C'; // fjord: matches of the current selection
