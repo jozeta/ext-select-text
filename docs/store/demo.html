@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Post-incident review: delayed order emails</title>
+<!-- Demo article for the store screenshots (scripts/store-screenshots.mjs). Fictional. -->
+<style>
+  :root { color-scheme: light dark; --bg: #ffffff; --fg: #26303b; --muted: #5b6672; --rule: #e2e5e3; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #161b22; --fg: #e6e9ec; --muted: #9aa4ae; --rule: #2b333d; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 Georgia, "Times New Roman", serif; }
+  article { max-width: 680px; margin: 0 auto; padding: 36px 32px 64px; }
+  .kicker { font: 600 13px/1.4 system-ui, sans-serif; color: var(--muted); margin: 0 0 6px; }
+  h1 { font: 700 30px/1.2 system-ui, sans-serif; margin: 0 0 8px; }
+  .meta { font: 14px/1.4 system-ui, sans-serif; color: var(--muted); margin: 0 0 24px; padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
+  h2 { font: 650 19px/1.3 system-ui, sans-serif; margin: 28px 0 8px; }
+  p { margin: 0 0 14px; }
+</style>
+</head>
+<body>
+<article>
+  <p class="kicker">Engineering notes</p>
+  <h1>Post-incident review: delayed order emails</h1>
+  <p class="meta">Platform team · 14:05 · 6 min read</p>
+
+  <p>On Tuesday between 09:12 and 10:47, order confirmation emails arrived up to 90 minutes late.
+  No orders were lost: every message waited in the retry queue and was delivered once the mail
+  service recovered. The on-call engineer was paged at 09:20.</p>
+
+  <h2>What happened</h2>
+  <p>A routine certificate rotation on the mail relay left one node presenting an expired chain.
+  Each send to that node failed and went back to the retry queue, and because the retry queue
+  used a fixed delay, the failed messages came back in waves that hit the same node again.</p>
+
+  <p>The on-call engineer removed the node from rotation at 10:31. The retry queue drained in
+  sixteen minutes. Our dependency scan flagged CVE-2026-1187 in the relay image the same
+  morning; it was unrelated, but it was patched in the same window.</p>
+
+  <h2>What we are changing</h2>
+  <p>The retry queue now uses exponential back-off with jitter, so a bad node no longer receives
+  synchronized waves. Certificate rotation checks every node before it completes, and the
+  database of relay nodes records the expiry date of each chain. The on-call runbook links to
+  the dashboard that shows the age of the oldest message in the retry queue.</p>
+
+  <p>Follow-up for CVE-2026-0412 in the template renderer is tracked separately.</p>
+</article>
+</body>
+</html>

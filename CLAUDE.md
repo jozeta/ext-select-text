@@ -8,7 +8,7 @@ A Chrome and Edge extension (Manifest V3, one build for both). When the user sel
 page, every other occurrence of that text on the page is highlighted. Reference extension:
 [Selection Highlighter](https://chromewebstore.google.com/detail/selection-highlighter/nepmkgohgoagfgcoegjaggacodcpdibj).
 
-Created 2026-11-02. v0.2.1 feature-complete; not yet published to the stores. **Keep this file up to date** as the
+Created 2026-11-02. v0.2.3 feature-complete; store submission prepared (zip, screenshots, listing texts). **Keep this file up to date** as the
 code lands.
 
 ## Commands
@@ -21,6 +21,7 @@ node tests/e2e/run.mjs                # e2e: real extension in headless Chrome f
 node tests/e2e/run.mjs --screenshots  # e2e + regenerate docs/screenshots/*.png
 node scripts/render-icons.mjs         # icons/*.svg -> icons/icon-{16,32,48,128}.png
 npm run package                       # dist/ext-select-text-<version>.zip for the stores
+node scripts/store-screenshots.mjs    # docs/store/store-*.png, 1280×800 store screenshots
 # Chrome for Testing is found via $CHROME_PATH or the Playwright cache; branded Chrome no longer
 # accepts --load-extension. Run the e2e tests after any UI or content-script change.
 # Chrome for Testing 158.0.8127.18 (Playwright chromium-1254) never loads the localhost fixture
@@ -144,6 +145,8 @@ validates JSON.
 6. ✅ Watch list: re-scan pages that change (batched `MutationObserver`)
 7. ✅ README screenshots, CHANGELOG
 
+Store screenshots in `docs/store/` (1280×800, the size the Chrome Web Store needs) come from
+`node scripts/store-screenshots.mjs`, using the fictional article `docs/store/demo.html`.
 Screenshots in `docs/screenshots/` come from `node tests/e2e/run.mjs --screenshots`; regenerate
 them when the UI changes.
 

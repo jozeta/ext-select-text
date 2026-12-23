@@ -4,12 +4,15 @@ All notable changes to ext-select-text are listed here, newest first.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-23
+
 - Fixed: the toolbar badge no longer forgets the counts of other frames when Chrome restarts the idle background worker (counts are kept in `storage.session`)
 - Fixed: on a new page, the badge reset now happens at `document_start` in the top frame (`page-start.js`), so it can no longer wipe counts an iframe already reported
 - Faster settings changes: the page is indexed once instead of twice
 - README: the sync quota fits about 60 short watch-list entries, not 100
 - e2e tests: Chrome for Testing 160 runs again (`--disable-field-trial-config`; its field-trial config crashed every page), and the "can't load" message no longer blames local pages
 - `.gitignore`: the full baseline (Windows files, Claude worktrees and tools, logs)
+- Store screenshots: `node scripts/store-screenshots.mjs` makes five 1280×800 images in `docs/store/` from the real extension and a demo article
 - `npm run package` builds the store upload `dist/ext-select-text-<version>.zip` (only the files the extension loads, reproducible bytes)
 
 ## [0.2.2] - 2026-11-17

@@ -6,14 +6,18 @@ list of words and sentences that are highlighted automatically on every website.
 
 **Status:** in development, not yet published. Started 2026-11-02.
 
-**Version 0.2.2** (from `manifest.json`; also shown in the settings popup)
+**Version 0.2.3** (from `manifest.json`; also shown in the settings popup)
+
+## What's new in 0.2.3
+
+- The badge keeps the counts from iframes when Chrome restarts the extension's background worker, and a new page no longer wipes counts an iframe already reported.
+- Settings changes apply faster (the page is read once instead of twice).
+- `npm run package` builds the zip for the Chrome Web Store and Edge Add-ons; store screenshots are in `docs/store/`.
 
 ## What's new in 0.2.2
 
 - Security hardening: Trusted Types on the extension pages, a security CI workflow (Semgrep, gitleaks, npm audit) and a threat model in [SECURITY.md](SECURITY.md).
 - e2e tests stop with a clear message when the browser can't load the test page.
-
-0.2.1 added the version in the popup, in-place editing of watch-list entries, the help panel and ESLint.
 
 ## What's new in 0.2.1
 
