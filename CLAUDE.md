@@ -8,7 +8,7 @@ A Chrome and Edge extension (Manifest V3, one build for both). When the user sel
 page, every other occurrence of that text on the page is highlighted. Reference extension:
 [Selection Highlighter](https://chromewebstore.google.com/detail/selection-highlighter/nepmkgohgoagfgcoegjaggacodcpdibj).
 
-Created 2026-11-02. v0.2.3 feature-complete; store submission prepared (zip, screenshots, listing texts). **Keep this file up to date** as the
+Created 2026-11-02. v0.2.3 feature-complete; submitted to the Chrome Web Store 2026-12-23 (in review). Repo public since 2026-12-23. **Keep this file up to date** as the
 code lands.
 
 ## Commands

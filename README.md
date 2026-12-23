@@ -4,7 +4,7 @@ A Chrome and Edge extension (Manifest V3) that shows where text repeats on a pag
 a sentence or a whole paragraph, and every other occurrence is highlighted at once. Keep a watch
 list of words and sentences that are highlighted automatically on every website.
 
-**Status:** in development, not yet published. Started 2026-11-02.
+**Status:** 0.2.3 submitted to the Chrome Web Store on 2026-12-23, in review. Started 2026-11-02.
 
 **Version 0.2.3** (from `manifest.json`; also shown in the settings popup)
 
