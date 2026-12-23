@@ -4,6 +4,13 @@ All notable changes to ext-select-text are listed here, newest first.
 
 ## [Unreleased]
 
+- Fixed: the toolbar badge no longer forgets the counts of other frames when Chrome restarts the idle background worker (counts are kept in `storage.session`)
+- Fixed: on a new page, the badge reset now happens at `document_start` in the top frame (`page-start.js`), so it can no longer wipe counts an iframe already reported
+- Faster settings changes: the page is indexed once instead of twice
+- README: the sync quota fits about 60 short watch-list entries, not 100
+- e2e tests: Chrome for Testing 160 runs again (`--disable-field-trial-config`; its field-trial config crashed every page), and the "can't load" message no longer blames local pages
+- `.gitignore`: the full baseline (Windows files, Claude worktrees and tools, logs)
+
 ## [0.2.2] - 2026-11-17
 
 - Security hardening: Trusted Types (`require-trusted-types-for 'script'`) for the extension pages; the service worker's `importScripts('settings.js')` goes through one named policy (`ext-select-text-sw`, allowed with `trusted-types`); the code has no HTML sinks

@@ -97,7 +97,7 @@ async function connect(wsUrl) {
 
 // Launch headless Chrome for Testing, optionally with an unpacked extension. Without
 // $CHROME_PATH it takes the newest installed build that can load a page from a local
-// server; builds that can't (Chrome for Testing 158 on macOS 27 never loads
+// server; builds that can't (Chrome for Testing 158 on macOS 27 never loaded
 // http://127.0.0.1 pages) are skipped and listed in `skipped`.
 export async function launch({ extDir } = {}) {
   const paths = findChromes();
@@ -123,7 +123,8 @@ export async function launch({ extDir } = {}) {
     rmSync(probeDir, { recursive: true, force: true });
   }
   throw new Error(
-    `No installed Chrome for Testing build loads local pages (tried: ${skipped.join(', ')}). ` +
+    `No installed Chrome for Testing build could load a test page (tried: ${skipped.join(', ')}); ` +
+    'the browser starts but its pages never finish loading. ' +
     'Install another with `npx @puppeteer/browsers install chrome@stable`, or set CHROME_PATH.',
   );
 }
@@ -133,7 +134,12 @@ async function launchOne(chromePath, { extDir } = {}) {
   const port = 9300 + Math.floor(Math.random() * 600);
   const args = [
     '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
-    '--no-first-run', '--no-default-browser-check', '--window-size=1000,800', 'about:blank',
+    '--no-first-run', '--no-default-browser-check', '--window-size=1000,800',
+    // Chrome for Testing 160's built-in field-trial config passes a V8 flag its own renderer
+    // rejects (--scavenger_direct_old_allocation), so every page crashes. Tests don't need
+    // field trials anyway.
+    '--disable-field-trial-config',
+    'about:blank',
   ];
   if (extDir) {
     const dir = resolve(extDir);

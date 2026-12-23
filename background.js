@@ -21,7 +21,31 @@ const MENU_ID = 'add-to-watch-list';
 // Counts arrive per frame; the badge shows the tab's total. Selection
 // matches win over watch-list matches while something is selected.
 
+// Chrome stops an idle service worker after ~30 s, so the counts are also kept in
+// storage.session (one key per tab) and read back when the worker starts again.
+// Every handler awaits `restored` before touching `counts`, and they resume in
+// arrival order, so updates are not lost or reordered.
+
 const counts = new Map(); // tabId -> Map(frameId -> { selection, watch })
+const COUNTS_PREFIX = 'counts:';
+
+const restored = chrome.storage.session.get(null).then((all) => {
+  for (const [key, frames] of Object.entries(all || {})) {
+    if (!key.startsWith(COUNTS_PREFIX) || !frames || typeof frames !== 'object') continue;
+    const tabId = Number(key.slice(COUNTS_PREFIX.length));
+    if (!Number.isInteger(tabId) || counts.has(tabId)) continue;
+    counts.set(tabId, new Map(Object.entries(frames).map(([f, c]) => [Number(f), c])));
+  }
+}).catch(() => { /* storage.session unavailable: start empty */ });
+
+function saveCounts(tabId) {
+  const key = COUNTS_PREFIX + tabId;
+  const frames = counts.get(tabId);
+  const write = frames
+    ? chrome.storage.session.set({ [key]: Object.fromEntries(frames) })
+    : chrome.storage.session.remove(key);
+  write.catch(() => { /* quota or shutdown: the in-memory counts still work */ });
+}
 
 function badgeText(n) {
   if (!n) return '';
@@ -29,6 +53,7 @@ function badgeText(n) {
 }
 
 async function updateBadge(tabId) {
+  await restored;
   const frames = counts.get(tabId);
   let selection = 0;
   let watch = 0;
@@ -61,14 +86,22 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   if (!message || message.type !== 'counts' || !sender.tab) return;
   const tabId = sender.tab.id;
   const frameId = sender.frameId ?? 0;
-  // A new top-level page: forget the previous page's frames.
-  if (message.top && message.reset) counts.delete(tabId);
-  if (!counts.has(tabId)) counts.set(tabId, new Map());
-  counts.get(tabId).set(frameId, { selection: toCount(message.selection), watch: toCount(message.watch) });
-  updateBadge(tabId);
+  restored.then(() => {
+    // A new top-level page: forget the previous page's frames.
+    if (message.top && message.reset) counts.delete(tabId);
+    if (!counts.has(tabId)) counts.set(tabId, new Map());
+    counts.get(tabId).set(frameId, { selection: toCount(message.selection), watch: toCount(message.watch) });
+    saveCounts(tabId);
+    updateBadge(tabId);
+  });
 });
 
-chrome.tabs.onRemoved.addListener((tabId) => counts.delete(tabId));
+chrome.tabs.onRemoved.addListener((tabId) => {
+  restored.then(() => {
+    counts.delete(tabId);
+    saveCounts(tabId);
+  });
+});
 
 // ---------- Jump between matches ----------
 

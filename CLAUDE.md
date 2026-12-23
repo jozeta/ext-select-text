@@ -24,7 +24,9 @@ node scripts/render-icons.mjs         # icons/*.svg -> icons/icon-{16,32,48,128}
 # accepts --load-extension. Run the e2e tests after any UI or content-script change.
 # Chrome for Testing 158.0.8127.18 (Playwright chromium-1254) never loads the localhost fixture
 # page on macOS; launch() probes each build with a local page and skips the ones that fail
-# (CHROME_PATH pins one build and skips the probe).
+# (CHROME_PATH pins one build and skips the probe). Chrome for Testing 160 crashes every page
+# unless launched with --disable-field-trial-config (its field-trial config sets a V8 flag the
+# renderer rejects); launchOne() passes it.
 ```
 
 CI (`.github/workflows/ci.yml`) runs `node --check` on every .js file, `node --test`, and
@@ -46,9 +48,11 @@ validates JSON.
 - `manifest.json`: MV3 manifest. Popup and `options_ui` both point at `popup.html`. Content
   scripts run with `all_frames` + `match_origin_as_fallback`.
 - `background.js`: service worker. Badge (per-tab, per-frame match counts sent by content
-  scripts), `commands` next/previous-match → `navigate` message to frame 0, and the
+  scripts, mirrored in `storage.session` so a worker restart keeps them), `commands` next/previous-match → `navigate` message to frame 0, and the
   "Add to watch list" context menu (uses `settings.addWatchEntry`). Exposes `handleCommand` and
   `addToWatchList` on `globalThis` for the e2e tests.
+- `page-start.js`: top frame only, `document_start`: tells the badge a new page is loading
+  (`reset`), before any iframe of that page can report its counts.
 - `matcher.js`: pure function(s) that find match offsets in a string. No DOM, no `chrome.*`, so it
   runs in Node tests. Loaded as a content script before `content.js`.
 - `content.js`: listens for `selectionchange` (debounced ~150 ms), walks the page's text nodes
@@ -63,7 +67,8 @@ validates JSON.
 - `scheduler.js`: pure re-scan timing (debounce / max wait / back-off), tested with a fake clock.
 - `popup.html`, `popup.js`, `popup.css`: the settings UI. Each control saves **only its own key**
   (no read-modify-write of all keys, which lost quick successive changes).
-- `tests/*.test.js`: `node:test` tests for the matcher, settings and scheduler.
+- `tests/*.test.js`: `node:test` tests for the matcher, settings, scheduler and the badge
+  (`background.test.js` runs `background.js` in a VM with a fake `chrome`).
 - `tests/e2e/browser.mjs`: dependency-free CDP driver (launch Chrome for Testing with the unpacked
   extension, static server, tabs). `tests/e2e/run.mjs`: the e2e scenarios. Popup controls are
   targeted by ids and `data-toggle` / `data-action` attributes; keep those stable.

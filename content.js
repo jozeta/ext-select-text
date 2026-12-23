@@ -213,6 +213,19 @@
     return index.nodes.length ? index : null;
   }
 
+  // currentIndex() for several updates in a row: the page is indexed at most once.
+  function sharedIndex() {
+    let built = false;
+    let index = null;
+    return () => {
+      if (!built) {
+        built = true;
+        index = currentIndex();
+      }
+      return index;
+    };
+  }
+
   // ---------- Counts (toolbar badge) ----------
 
   let lastCounts = '';
@@ -244,14 +257,14 @@
     reportCounts(0, watchHits.length);
   }
 
-  function updateSelection() {
+  function updateSelection(getIndex = currentIndex) {
     const sel = document.getSelection();
     if (!isActive() || !sel || sel.isCollapsed || sel.rangeCount === 0 || selectionIsEditable(sel)) {
       clearSelectionHighlight();
       return;
     }
     const needle = M.prepareNeedle(sel.toString(), settings.minLength);
-    const index = needle && currentIndex();
+    const index = needle && getIndex();
     if (!index) {
       clearSelectionHighlight();
       return;
@@ -277,10 +290,10 @@
 
   let watchNames = new Set(); // highlight names currently registered by us
 
-  function updateWatchList() {
+  function updateWatchList(getIndex = currentIndex) {
     const groups = isActive() ? S.watchGroups(settings) : [];
     syncObserver(groups.length > 0); // before indexing, so shadow roots get observed too
-    const index = groups.length ? currentIndex() : null;
+    const index = groups.length ? getIndex() : null;
     const nextNames = new Set();
     const rules = [];
     const allHits = [];
@@ -409,7 +422,7 @@
   let timer = null;
   document.addEventListener('selectionchange', () => {
     clearTimeout(timer);
-    timer = setTimeout(updateSelection, DEBOUNCE_MS);
+    timer = setTimeout(() => updateSelection(), DEBOUNCE_MS);
   });
 
   function applySettings() {
@@ -417,8 +430,9 @@
       clearAll();
       return;
     }
-    updateWatchList();
-    updateSelection(); // re-apply to the current selection with the new settings
+    const getIndex = sharedIndex(); // one walk of the page for both updates
+    updateWatchList(getIndex);
+    updateSelection(getIndex); // re-apply to the current selection with the new settings
   }
 
   function loadSettings() {
@@ -429,11 +443,10 @@
   }
 
   if (globalThis.chrome && chrome.storage) {
-    if (isTop) {
-      // New page: tell the badge to forget the previous page's counts.
-      try { chrome.runtime.sendMessage({ type: 'counts', selection: 0, watch: 0, top: true, reset: true }).catch(() => {}); } catch { /* orphaned */ }
-      lastCounts = '0/0';
-    }
+    // page-start.js already told the badge to forget the previous page's counts
+    // (at document_start, before any iframe could report). Nothing to report until
+    // there are matches.
+    if (isTop) lastCounts = '0/0';
     loadSettings();
     chrome.storage.onChanged.addListener((_changes, area) => {
       if (area === 'sync') loadSettings();

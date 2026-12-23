@@ -210,3 +210,18 @@ test('updateWatchEntryText refuses empty text, duplicates and unknown ids', () =
   // changing only the case of its own text is allowed
   assert.equal(updateWatchEntryText(s, 'a', 'Fjord').entry.text, 'Fjord');
 });
+
+test('README claim: about 60 short entries fit in one storage.sync item (8 KB)', () => {
+  const { addWatchEntry } = require('../settings.js');
+  let s = normalizeSettings({});
+  for (let n = 0; n < 60; n++) {
+    const r = addWatchEntry(s, `word${n}`);
+    assert.ok(!r.error, r.error);
+    s = { ...s, watchList: r.watchList };
+  }
+  const bytes = 'watchList'.length + JSON.stringify(s.watchList).length;
+  assert.ok(bytes <= 8192, `60 short entries take ${bytes} bytes`);
+  // and the README must say so
+  const readme = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'README.md'), 'utf8');
+  assert.match(readme, /about 60 short entries/);
+});

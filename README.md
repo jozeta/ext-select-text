@@ -105,7 +105,7 @@ or `log_file`.
 - A match that would cross a shadow-DOM boundary is not highlighted (browsers can't draw one).
 - Pattern entries run as written; a pathological regular expression can slow a page down.
 - At most 1000 highlights per selection or watch entry per page.
-- `chrome.storage.sync` limits the watch list to roughly 8 KB in total (about 100 short entries).
+- `chrome.storage.sync` limits the watch list to roughly 8 KB in total (about 60 short entries).
   The popup tells you if a save fails.
 - If a site replaces its whole `<body>` element, new content is picked up again after a reload.
 
