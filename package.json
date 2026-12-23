@@ -2,7 +2,8 @@
   "name": "ext-select-text",
   "private": true,
   "scripts": {
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "package": "node scripts/package.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

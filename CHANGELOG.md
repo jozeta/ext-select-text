@@ -10,6 +10,7 @@ All notable changes to ext-select-text are listed here, newest first.
 - README: the sync quota fits about 60 short watch-list entries, not 100
 - e2e tests: Chrome for Testing 160 runs again (`--disable-field-trial-config`; its field-trial config crashed every page), and the "can't load" message no longer blames local pages
 - `.gitignore`: the full baseline (Windows files, Claude worktrees and tools, logs)
+- `npm run package` builds the store upload `dist/ext-select-text-<version>.zip` (only the files the extension loads, reproducible bytes)
 
 ## [0.2.2] - 2026-11-17
 

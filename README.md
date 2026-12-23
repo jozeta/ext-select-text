@@ -119,6 +119,18 @@ chrome://extensions (or edge://extensions) → Developer mode → Load unpacked 
 `tests/fixtures/page.html` is a test page covering sentences split across elements, hidden text and
 whole-word cases. Serve the folder (for example `python3 -m http.server`) and open it.
 
+## Package for the stores
+
+```sh
+npm run package   # -> dist/ext-select-text-<version>.zip (no dependencies needed)
+```
+
+The zip holds only what the extension loads (14 files: the manifest, its scripts, the popup and
+the PNG icons), read from `manifest.json` and `popup.html`, with fixed timestamps so the same
+sources always give the same zip. Upload it in the Chrome Web Store Developer Dashboard or Edge
+Add-ons. Browsers on Mac and Windows don't install a packed `.crx` from outside their stores, so
+for personal use keep **Load unpacked** (an unzipped copy of this zip works too).
+
 ## Tests
 
 ```sh

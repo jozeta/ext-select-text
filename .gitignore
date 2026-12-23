@@ -45,7 +45,9 @@ PRODUCT_RESEARCH_AND_FEATURE_ROADMAP.md
 *.log
 logs/
 
-# Extension packaging
+# Extension packaging (npm run package -> dist/; store texts stay local)
 node_modules/
+dist/
+store-listing.md
 *.zip
 *.crx
