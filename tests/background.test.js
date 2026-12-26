@@ -54,8 +54,8 @@ function startWorker(session) {
   context.importScripts = (f) => vm.runInContext(read(f), context);
   vm.runInContext(read('background.js'), context);
   // documentId identifies the frame's document, as Chrome's MessageSender does (default: one per frame).
-  const send = (tabId, frameId, msg, documentId = `doc-${tabId}-${frameId}`) =>
-    listeners.message({ type: 'counts', ...msg }, { tab: { id: tabId }, frameId, documentId });
+  const send = (tabId, frameId, msg, documentId = `doc-${tabId}-${frameId}`, documentLifecycle = 'active') =>
+    listeners.message({ type: 'counts', ...msg }, { tab: { id: tabId }, frameId, documentId, documentLifecycle });
   const settle = () => new Promise((r) => setTimeout(r, 20));
   return { listeners, badge, send, settle, sent };
 }
@@ -86,7 +86,7 @@ test('badge: a reset from the top frame forgets the previous page\'s frames', as
   const w = startWorker(fakeSession());
   w.send(1, 0, { selection: 0, watch: 5, top: true });
   w.send(1, 3, { selection: 0, watch: 2 });
-  w.send(1, 0, { selection: 0, watch: 0, top: true, reset: true });
+  w.send(1, 0, { selection: 0, watch: 0, top: true, reset: true }, 'doc-next-page'); // a new page's document
   await w.settle();
   assert.equal(w.badge[1], '');
 });
@@ -109,7 +109,10 @@ test('reset: sent by a top-frame script at document_start, before any iframe can
   assert.notEqual(starters[0].all_frames, true, 'top frame only');
 
   const sent = [];
-  const context = vm.createContext({ chrome: { runtime: { sendMessage: async (m) => { sent.push(m); } } } });
+  const context = vm.createContext({
+    chrome: { runtime: { sendMessage: async (m) => { sent.push(m); } } },
+    document: { prerendering: false, addEventListener() {} },
+  });
   vm.runInContext(read('page-start.js'), context);
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ type: 'counts', selection: 0, watch: 0, top: true, reset: true }]);
 });
@@ -203,4 +206,42 @@ test('top document: with no top page known yet, the first report is adopted', as
   w.send(1, 0, { selection: 0, watch: 3, top: true }, 'doc-A');
   await w.settle();
   assert.equal(w.badge[1], '3');
+});
+
+test('prerender: a page Chrome prerenders in the background never touches the live page\'s badge', async () => {
+  const w = startWorker(fakeSession());
+  w.send(1, 0, { selection: 0, watch: 0, top: true, reset: true }, 'doc-A');
+  w.send(1, 0, { selection: 0, watch: 5, top: true }, 'doc-A');
+  // The prerendered page (frame 9) sends a reset and its own counts.
+  w.send(1, 9, { selection: 0, watch: 0, top: true, reset: true }, 'doc-P', 'prerender');
+  w.send(1, 9, { selection: 0, watch: 3, top: true }, 'doc-P', 'prerender');
+  await w.settle();
+  assert.equal(w.badge[1], '5');
+});
+
+test('prerender: when the prerendered page is opened, it is adopted and every frame recounts', async () => {
+  const w = startWorker(fakeSession());
+  w.send(1, 0, { selection: 0, watch: 0, top: true, reset: true }, 'doc-A');
+  w.send(1, 0, { selection: 0, watch: 5, top: true }, 'doc-A');
+  // Activation: the page is now frame 0 and page-start.js announces it.
+  w.send(1, 0, { selection: 0, watch: 0, top: true, restored: true }, 'doc-P');
+  await w.settle();
+  assert.equal(w.badge[1], '');
+  assert.deepEqual(JSON.parse(JSON.stringify(w.sent)), [[1, { type: 'recount' }]]);
+  w.send(1, 0, { selection: 12, watch: 0, top: true }, 'doc-P');
+  await w.settle();
+  assert.equal(w.badge[1], '12');
+});
+
+test('prerender: page-start.js waits until the page is opened, then announces it as restored', () => {
+  const sent = [];
+  const listeners = {};
+  const context = vm.createContext({
+    chrome: { runtime: { sendMessage: async (m) => { sent.push(m); } } },
+    document: { prerendering: true, addEventListener: (type, fn) => { listeners[type] = fn; } },
+  });
+  vm.runInContext(read('page-start.js'), context);
+  assert.equal(sent.length, 0, 'nothing while prerendering');
+  listeners.prerenderingchange();
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ type: 'counts', selection: 0, watch: 0, top: true, restored: true }]);
 });

@@ -103,6 +103,10 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   // Which document sent it: frame ids are reused (every top-level page is frame 0), so a
   // late message from a page being left must not touch the page that replaced it.
   const documentId = typeof sender.documentId === 'string' ? sender.documentId : undefined;
+  // Only the page on screen counts: a page Chrome prerenders in the background, or one in the
+  // back/forward cache, must not write into the live page's counts ("gone" is still handled,
+  // since a page being left is no longer active).
+  if (!message.gone && sender.documentLifecycle && sender.documentLifecycle !== 'active') return;
   restored.then(() => {
     if (message.gone) {
       // The frame's document went away (iframe removed, page left, tab closed). Remove its
@@ -131,7 +135,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
       if (message.restored) {
         chrome.tabs.sendMessage(tabId, { type: 'recount' }).catch(() => { /* no content script */ });
       }
-    } else if (message.top && message.reset) {
+    } else if (!documentId && message.top && message.reset) {
       counts.delete(tabId); // no documentId (older Chrome): reset on every new page
     }
     if (!counts.has(tabId)) counts.set(tabId, new Map());

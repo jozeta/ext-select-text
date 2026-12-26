@@ -59,7 +59,9 @@ validates JSON.
   "Add to watch list" context menu (uses `settings.addWatchEntry`). Exposes `handleCommand` and
   `addToWatchList` on `globalThis` for the e2e tests.
 - `page-start.js`: top frame only, `document_start`: tells the badge a new page is loading
-  (`reset`), before any iframe of that page can report its counts.
+  (`reset`), before any iframe of that page can report its counts. A prerendered page waits for
+  `prerenderingchange` and sends `restored` instead. The background ignores reports from documents
+  whose `documentLifecycle` isn't `active` (prerender, back/forward cache).
 - `matcher.js`: pure function(s) that find match offsets in a string. No DOM, no `chrome.*`, so it
   runs in Node tests. Loaded as a content script before `content.js`.
 - `content.js`: listens for `selectionchange` (debounced ~150 ms), walks the page's text nodes
