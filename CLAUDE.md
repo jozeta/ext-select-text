@@ -8,7 +8,7 @@ A Chrome and Edge extension (Manifest V3, one build for both). When the user sel
 page, every other occurrence of that text on the page is highlighted. Reference extension:
 [Selection Highlighter](https://chromewebstore.google.com/detail/selection-highlighter/nepmkgohgoagfgcoegjaggacodcpdibj).
 
-Created 2026-11-02. v0.2.3 feature-complete; submitted to the Chrome Web Store 2026-12-23 (in review). Repo public since 2026-12-23. **Keep this file up to date** as the
+Created 2026-11-02. v0.2.4. Published in the Chrome Web Store (https://chromewebstore.google.com/detail/select-text-highlighter/dfahlknhojmnaphbehdkbakgbffijcgp, item id `dfahlknhojmnaphbehdkbakgbffijcgp`); updates are uploaded under Package on that item. Repo public since 2026-12-23. **Keep this file up to date** as the
 code lands.
 
 ## Commands
@@ -61,7 +61,8 @@ validates JSON.
   (descending into open and closed shadow roots via `chrome.dom.openOrClosedShadowRoot`), uses
   `matcher.js`, and builds `Range`s into named highlights. Shadow roots adopt a copy of the
   ::highlight stylesheet (rules don't cross shadow boundaries) and are observed for changes.
-  Answers `navigate` and `pageInfo` messages (top frame only); reports counts to the background.
+  Answers `navigate` and `pageInfo` messages (top frame only); reports counts to the background,
+  clears them on `pagehide` and re-reports them on a back/forward-cache `pageshow`.
   Pause/exclusion is checked against the **top** page's host (`location.ancestorOrigins`).
 - `settings.js`: `DEFAULTS` and `normalizeSettings()`; every value read from storage goes through
   it (strict `#rrggbb` colors, clamped `minLength`, validated watch-list entries and ids).
@@ -170,7 +171,7 @@ them when the UI changes.
 
 Ideas not yet agreed: Swedish localization (`_locales`), import/export of the watch list,
 larger lists (split sync keys / local fallback), incremental re-scans for very large pages,
-highlight style option (underline/outline), Edge testing, store packaging, e2e in CI.
+highlight style option (underline/outline), Edge testing, Edge Add-ons listing, e2e in CI.
 
 ## Working agreements
 
@@ -180,7 +181,7 @@ highlight style option (underline/outline), Edge testing, store packaging, e2e i
 - Treat page content as untrusted: never use `innerHTML`/`eval` with it.
 - Add or update tests with every behaviour change, and keep CI green.
 - Record user-visible changes under "Unreleased" in `CHANGELOG.md`.
-- Remote: private repo `jozeta/ext-select-text` (main). Don't push unless asked.
+- Remote: public repo `jozeta/ext-select-text` (main, protected: no force pushes or deletion). Don't push unless asked.
 
 ## App standards
 

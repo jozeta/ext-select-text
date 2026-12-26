@@ -229,14 +229,34 @@
   // ---------- Counts (toolbar badge) ----------
 
   let lastCounts = '';
+  function sendCounts(message) {
+    try {
+      chrome.runtime.sendMessage({ type: 'counts', top: isTop, ...message }).catch(() => {});
+    } catch { /* extension reloaded: this script is orphaned */ }
+  }
   function reportCounts(selection, watch) {
     const key = `${selection}/${watch}`;
     if (key === lastCounts) return;
     lastCounts = key;
-    try {
-      chrome.runtime.sendMessage({ type: 'counts', selection, watch, top: isTop }).catch(() => {});
-    } catch { /* extension reloaded: this script is orphaned */ }
+    sendCounts({ selection, watch });
   }
+
+  // A frame that goes away (an iframe removed from the page, or the page left)
+  // takes its matches off the badge.
+  addEventListener('pagehide', () => {
+    sendCounts({ selection: 0, watch: 0 });
+    lastCounts = '';
+  });
+
+  // Back/forward cache: the page comes back without page-start.js or this script
+  // running again, and Chrome has cleared the badge on navigation, so report the
+  // counts again. The top frame resets first; iframes report a moment later so
+  // the reset can't wipe them.
+  addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    if (isTop) sendCounts({ selection: 0, watch: 0, reset: true });
+    setTimeout(() => reportCounts(selectionHits.length, watchHits.length), isTop ? 0 : 50);
+  });
 
   // ---------- Selection highlighting ----------
 

@@ -498,6 +498,40 @@ try {
     assert.deepEqual(r, { visible: true, expanded: 'true', fits: true, hasExamples: true, closedAfterEsc: true });
   });
 
+  console.log('Badge across frames and navigation');
+  {
+    await sw.evaluate(`addToWatchList('badgeword')`);
+    const tab = await browser.newTab(`${server.url}/tests/fixtures/badge-frames.html`);
+    await tab.send('Page.bringToFront');
+    await wait(1500);
+    const badgeTab = await sw.evaluate(`chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(([t]) => t.id)`);
+    const tabBadge = () => sw.evaluate(`chrome.action.getBadgeText({ tabId: ${badgeTab} })`);
+
+    await step('removing an iframe drops its matches from the badge (1 + 2, then 1)', async () => {
+      assert.equal(await tabBadge(), '3');
+      await tab.evaluate(`document.getElementById('fr').remove()`);
+      await wait(800);
+      assert.equal(await tabBadge(), '1');
+    });
+
+    await step('going Back to a page (back/forward cache) brings its badge back', async () => {
+      await tab.evaluate(`location.href = 'badge-a.html'`);
+      await wait(1500);
+      assert.equal(await tabBadge(), '2');
+      await tab.evaluate(`document.getElementById('toB').click()`);
+      await wait(1500);
+      assert.equal(await tabBadge(), '');
+      await tab.evaluate('history.back()');
+      await wait(1500);
+      assert.equal(await tab.evaluate('location.pathname'), '/tests/fixtures/badge-a.html');
+      assert.equal(await tabBadge(), '2');
+    });
+
+    await sw.evaluate(`chrome.storage.sync.get('watchList').then(({ watchList }) =>
+      chrome.storage.sync.set({ watchList: watchList.filter((e) => e.text !== 'badgeword') }))`);
+    await wait(300);
+  }
+
   if (takeScreenshots) {
     await popup.send('Page.bringToFront');
     await popup.send('Emulation.setDeviceMetricsOverride', { width: 340, height: 900, deviceScaleFactor: 2, mobile: false });

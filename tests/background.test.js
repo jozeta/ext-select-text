@@ -111,6 +111,12 @@ test('reset: sent by a top-frame script at document_start, before any iframe can
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ type: 'counts', selection: 0, watch: 0, top: true, reset: true }]);
 });
 
-test('reset: content.js (document_idle) no longer sends it, so it cannot wipe iframe counts', () => {
-  assert.doesNotMatch(read('content.js'), /reset:\s*true/);
+test('reset: content.js sends it only on a back/forward-cache restore, never on a normal load', () => {
+  // A reset at document_idle could wipe counts iframes already reported; page-start.js does that
+  // job at document_start. The one reset left in content.js is in the pageshow (persisted) handler.
+  const src = read('content.js');
+  assert.equal(src.match(/reset:\s*true/g)?.length, 1);
+  const handler = src.slice(src.indexOf("addEventListener('pageshow'"));
+  assert.ok(handler.indexOf('event.persisted') < handler.indexOf('reset: true'), 'inside the persisted pageshow handler');
+  assert.ok(src.indexOf("addEventListener('pageshow'") < src.indexOf('reset: true'));
 });

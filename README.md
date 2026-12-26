@@ -4,9 +4,13 @@ A Chrome and Edge extension (Manifest V3) that shows where text repeats on a pag
 a sentence or a whole paragraph, and every other occurrence is highlighted at once. Keep a watch
 list of words and sentences that are highlighted automatically on every website.
 
-**Status:** 0.2.3 submitted to the Chrome Web Store on 2026-12-23, in review. Started 2026-11-02.
+**Status:** published in the [Chrome Web Store](https://chromewebstore.google.com/detail/select-text-highlighter/dfahlknhojmnaphbehdkbakgbffijcgp). Started 2026-11-02.
 
-**Version 0.2.3** (from `manifest.json`; also shown in the settings popup)
+**Version 0.2.4** (from `manifest.json`; also shown in the settings popup)
+
+## What's new in 0.2.4
+
+- The badge count comes back when you go Back or Forward to a page, and matches in an iframe the page removes are no longer counted.
 
 ## What's new in 0.2.3
 
@@ -112,6 +116,10 @@ or `log_file`.
 - `chrome.storage.sync` limits the watch list to roughly 8 KB in total (about 60 short entries).
   The popup tells you if a save fails.
 - If a site replaces its whole `<body>` element, new content is picked up again after a reload.
+
+## Install
+
+Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/select-text-highlighter/dfahlknhojmnaphbehdkbakgbffijcgp). Edge can install it from the same page once "Allow extensions from other stores" is turned on; Edge itself hasn't been tested yet.
 
 ## Install (development)
 

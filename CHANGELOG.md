@@ -4,6 +4,12 @@ All notable changes to ext-select-text are listed here, newest first.
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-26
+
+- Fixed: going Back or Forward to a page restored from the back/forward cache left the badge empty; every frame now reports its counts again on `pageshow`
+- Fixed: matches in an iframe the page removed stayed in the badge; a frame now clears its counts on `pagehide`
+- Published in the Chrome Web Store; the README links to it
+
 ## [0.2.3] - 2026-12-23
 
 - Fixed: the toolbar badge no longer forgets the counts of other frames when Chrome restarts the idle background worker (counts are kept in `storage.session`)
