@@ -26,17 +26,31 @@ const MENU_ID = 'add-to-watch-list';
 // Every handler awaits `restored` before touching `counts`, and they resume in
 // arrival order, so updates are not lost or reordered.
 
-const counts = new Map(); // tabId -> Map(frameId -> { selection, watch })
+const counts = new Map(); // tabId -> Map(frameId -> { documentId, selection, watch })
+const topDocuments = new Map(); // tabId -> documentId of the tab's top-level page
 const COUNTS_PREFIX = 'counts:';
+const TOP_PREFIX = 'top:';
 
 const restored = chrome.storage.session.get(null).then((all) => {
-  for (const [key, frames] of Object.entries(all || {})) {
-    if (!key.startsWith(COUNTS_PREFIX) || !frames || typeof frames !== 'object') continue;
+  for (const [key, value] of Object.entries(all || {})) {
+    if (key.startsWith(TOP_PREFIX) && typeof value === 'string') {
+      const tabId = Number(key.slice(TOP_PREFIX.length));
+      if (Number.isInteger(tabId) && !topDocuments.has(tabId)) topDocuments.set(tabId, value);
+      continue;
+    }
+    if (!key.startsWith(COUNTS_PREFIX) || !value || typeof value !== 'object') continue;
     const tabId = Number(key.slice(COUNTS_PREFIX.length));
     if (!Number.isInteger(tabId) || counts.has(tabId)) continue;
-    counts.set(tabId, new Map(Object.entries(frames).map(([f, c]) => [Number(f), c])));
+    counts.set(tabId, new Map(Object.entries(value).map(([f, c]) => [Number(f), c])));
   }
 }).catch(() => { /* storage.session unavailable: start empty */ });
+
+function saveTopDocument(tabId) {
+  const key = TOP_PREFIX + tabId;
+  const id = topDocuments.get(tabId);
+  (id ? chrome.storage.session.set({ [key]: id }) : chrome.storage.session.remove(key))
+    .catch(() => { /* quota or shutdown */ });
+}
 
 function saveCounts(tabId) {
   const key = COUNTS_PREFIX + tabId;
@@ -102,8 +116,19 @@ chrome.runtime.onMessage.addListener((message, sender) => {
       updateBadge(tabId);
       return;
     }
-    // A new top-level page (page-start.js, at document_start): forget the previous page's frames.
-    if (message.top && message.reset) counts.delete(tabId);
+    // A different top-level page: a new one (page-start.js, at document_start) or one brought
+    // back by Back/Forward. Forget every frame of the page before, even ones whose "gone" never
+    // arrived (crashed renderer), and on a restore ask the live frames to report again.
+    if (frameId === 0 && documentId && topDocuments.get(tabId) !== documentId) {
+      counts.delete(tabId);
+      topDocuments.set(tabId, documentId);
+      saveTopDocument(tabId);
+      if (!message.reset) {
+        chrome.tabs.sendMessage(tabId, { type: 'recount' }).catch(() => { /* no content script */ });
+      }
+    } else if (message.top && message.reset) {
+      counts.delete(tabId); // no documentId (older Chrome): reset on every new page
+    }
     if (!counts.has(tabId)) counts.set(tabId, new Map());
     counts.get(tabId).set(frameId, {
       documentId,
@@ -118,7 +143,9 @@ chrome.runtime.onMessage.addListener((message, sender) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   restored.then(() => {
     counts.delete(tabId);
+    topDocuments.delete(tabId);
     saveCounts(tabId);
+    saveTopDocument(tabId);
   });
 });
 

@@ -471,10 +471,19 @@
       if (area === 'sync') loadSettings();
     });
 
-    // Requests from the background script and the popup. Only the top frame
-    // answers, so each request gets exactly one response.
+    // Requests from the background script and the popup. Every frame handles
+    // "recount"; only the top frame answers the others, so each request gets
+    // exactly one response.
     chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-      if (!isTop || !message || typeof message.type !== 'string') return undefined;
+      if (!message || typeof message.type !== 'string') return undefined;
+      // Every frame: the background dropped this tab's counts (a different top page) and
+      // asks for them again.
+      if (message.type === 'recount') {
+        lastCounts = '';
+        reportCounts(selectionHits.length, watchHits.length);
+        return undefined;
+      }
+      if (!isTop) return undefined;
       if (message.type === 'navigate') {
         sendResponse(isActive() ? navigate(message.direction === -1 ? -1 : 1) : { index: 0, count: 0 });
       } else if (message.type === 'pageInfo') {

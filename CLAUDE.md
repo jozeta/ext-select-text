@@ -52,7 +52,9 @@ validates JSON.
 - `background.js`: service worker. Badge (per-tab, per-frame match counts sent by content
   scripts, mirrored in `storage.session` so a worker restart keeps them; each entry records the
   sender's `documentId`, and a frame's `gone` message on `pagehide` only removes its own document's
-  entry, since frame ids are reused across pages), `commands` next/previous-match → `navigate` message to frame 0, and the
+  entry, since frame ids are reused across pages. It also remembers each tab's top `documentId`: when
+  frame 0 reports from a different document (new page, or Back/Forward restore) it drops the tab's
+  entries and, unless it's the `document_start` reset, sends `recount` to every frame), `commands` next/previous-match → `navigate` message to frame 0, and the
   "Add to watch list" context menu (uses `settings.addWatchEntry`). Exposes `handleCommand` and
   `addToWatchList` on `globalThis` for the e2e tests.
 - `page-start.js`: top frame only, `document_start`: tells the badge a new page is loading

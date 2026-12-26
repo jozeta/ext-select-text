@@ -29,10 +29,11 @@ function startWorker(session) {
   const listeners = {};
   const on = (name) => ({ addListener: (fn) => { listeners[name] = fn; } });
   const badge = {};
+  const sent = []; // chrome.tabs.sendMessage calls
   const chrome = {
     storage: { session, sync: { get: async (d) => d, set: async () => {} } },
     runtime: { onMessage: on('message'), onInstalled: on('installed') },
-    tabs: { onRemoved: on('removed'), sendMessage: async () => null },
+    tabs: { onRemoved: on('removed'), sendMessage: async (tabId, msg) => { sent.push([tabId, msg]); } },
     commands: { onCommand: on('command') },
     contextMenus: { create() {}, onClicked: on('menu') },
     action: {
@@ -56,7 +57,7 @@ function startWorker(session) {
   const send = (tabId, frameId, msg, documentId = `doc-${tabId}-${frameId}`) =>
     listeners.message({ type: 'counts', ...msg }, { tab: { id: tabId }, frameId, documentId });
   const settle = () => new Promise((r) => setTimeout(r, 20));
-  return { listeners, badge, send, settle };
+  return { listeners, badge, send, settle, sent };
 }
 
 test('badge: counts of all frames are summed', async () => {
@@ -146,4 +147,41 @@ test('gone: messages after the tab closed leave nothing in session storage', asy
   w.send(1, 3, { gone: true });
   await w.settle();
   assert.deepEqual(Object.keys(session.data), []);
+});
+
+test('top document: when frame 0 comes from a new document, stale frames go and all frames recount', async () => {
+  const w = startWorker(fakeSession());
+  // Page B: reset at document_start, an iframe with 3 matches. B's renderer then dies, so no "gone".
+  w.send(1, 0, { selection: 0, watch: 0, top: true, reset: true }, 'doc-B');
+  w.send(1, 7, { selection: 0, watch: 3 }, 'doc-B7');
+  await w.settle();
+  assert.equal(w.badge[1], '3');
+  // Back: page A comes back from the cache and its top frame reports.
+  w.send(1, 0, { selection: 0, watch: 2, top: true }, 'doc-A');
+  await w.settle();
+  assert.equal(w.badge[1], '2', 'B\'s iframe is no longer counted');
+  assert.deepEqual(JSON.parse(JSON.stringify(w.sent)), [[1, { type: 'recount' }]]);
+});
+
+test('top document: the same top document reporting again asks for no recount', async () => {
+  const w = startWorker(fakeSession());
+  w.send(1, 0, { selection: 0, watch: 0, top: true, reset: true }, 'doc-A');
+  w.send(1, 0, { selection: 0, watch: 2, top: true }, 'doc-A');
+  w.send(1, 4, { selection: 0, watch: 1 }, 'doc-A4');
+  await w.settle();
+  assert.equal(w.badge[1], '3');
+  assert.deepEqual(w.sent, []);
+});
+
+test('top document: survives a service-worker restart', async () => {
+  const session = fakeSession();
+  const first = startWorker(session);
+  first.send(1, 0, { selection: 0, watch: 0, top: true, reset: true }, 'doc-A');
+  first.send(1, 4, { selection: 0, watch: 1 }, 'doc-A4');
+  await first.settle();
+  const second = startWorker(session);
+  second.send(1, 0, { selection: 0, watch: 2, top: true }, 'doc-A');
+  await second.settle();
+  assert.equal(second.badge[1], '3', 'same top document after the restart: the iframe stays');
+  assert.deepEqual(second.sent, []);
 });
