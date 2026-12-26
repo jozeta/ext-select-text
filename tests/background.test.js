@@ -52,7 +52,9 @@ function startWorker(session) {
   context.globalThis = context;
   context.importScripts = (f) => vm.runInContext(read(f), context);
   vm.runInContext(read('background.js'), context);
-  const send = (tabId, frameId, msg) => listeners.message({ type: 'counts', ...msg }, { tab: { id: tabId }, frameId });
+  // documentId identifies the frame's document, as Chrome's MessageSender does (default: one per frame).
+  const send = (tabId, frameId, msg, documentId = `doc-${tabId}-${frameId}`) =>
+    listeners.message({ type: 'counts', ...msg }, { tab: { id: tabId }, frameId, documentId });
   const settle = () => new Promise((r) => setTimeout(r, 20));
   return { listeners, badge, send, settle };
 }
@@ -111,12 +113,37 @@ test('reset: sent by a top-frame script at document_start, before any iframe can
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ type: 'counts', selection: 0, watch: 0, top: true, reset: true }]);
 });
 
-test('reset: content.js sends it only on a back/forward-cache restore, never on a normal load', () => {
-  // A reset at document_idle could wipe counts iframes already reported; page-start.js does that
-  // job at document_start. The one reset left in content.js is in the pageshow (persisted) handler.
-  const src = read('content.js');
-  assert.equal(src.match(/reset:\s*true/g)?.length, 1);
-  const handler = src.slice(src.indexOf("addEventListener('pageshow'"));
-  assert.ok(handler.indexOf('event.persisted') < handler.indexOf('reset: true'), 'inside the persisted pageshow handler');
-  assert.ok(src.indexOf("addEventListener('pageshow'") < src.indexOf('reset: true'));
+test('reset: only page-start.js sends it; content.js never does (it could wipe iframe counts)', () => {
+  assert.doesNotMatch(read('content.js'), /reset:\s*true/);
+});
+
+test('gone: a frame that leaves removes only its own document\'s counts', async () => {
+  const w = startWorker(fakeSession());
+  w.send(1, 0, { selection: 0, watch: 5, top: true });
+  w.send(1, 3, { selection: 0, watch: 2 });
+  w.send(1, 3, { gone: true });
+  await w.settle();
+  assert.equal(w.badge[1], '5');
+});
+
+test('gone: a late message from the page being left does not wipe the page that came back', async () => {
+  const w = startWorker(fakeSession());
+  // Back/forward: page A (doc-A) is restored and reports, then page B's pagehide arrives late.
+  w.send(1, 0, { selection: 0, watch: 2, top: true }, 'doc-A');
+  w.send(1, 0, { gone: true, top: true }, 'doc-B');
+  await w.settle();
+  assert.equal(w.badge[1], '2');
+});
+
+test('gone: messages after the tab closed leave nothing in session storage', async () => {
+  const session = fakeSession();
+  const w = startWorker(session);
+  w.send(1, 0, { selection: 0, watch: 5, top: true });
+  w.send(1, 3, { selection: 0, watch: 2 });
+  await w.settle();
+  w.listeners.removed(1);
+  w.send(1, 0, { gone: true, top: true });
+  w.send(1, 3, { gone: true });
+  await w.settle();
+  assert.deepEqual(Object.keys(session.data), []);
 });

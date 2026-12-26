@@ -241,21 +241,20 @@
     sendCounts({ selection, watch });
   }
 
-  // A frame that goes away (an iframe removed from the page, or the page left)
-  // takes its matches off the badge.
+  // A frame that goes away (an iframe removed from the page, the page left, the tab
+  // closed) takes its matches off the badge. The background matches "gone" to this
+  // document, so a late message can't touch the page that replaced it.
   addEventListener('pagehide', () => {
-    sendCounts({ selection: 0, watch: 0 });
+    sendCounts({ gone: true });
     lastCounts = '';
   });
 
   // Back/forward cache: the page comes back without page-start.js or this script
-  // running again, and Chrome has cleared the badge on navigation, so report the
-  // counts again. The top frame resets first; iframes report a moment later so
-  // the reset can't wipe them.
+  // running again, and Chrome has cleared the badge on navigation, so every frame
+  // reports its counts again. No reset is needed: the page that was left removed
+  // its own frames on pagehide.
   addEventListener('pageshow', (event) => {
-    if (!event.persisted) return;
-    if (isTop) sendCounts({ selection: 0, watch: 0, reset: true });
-    setTimeout(() => reportCounts(selectionHits.length, watchHits.length), isTop ? 0 : 50);
+    if (event.persisted) reportCounts(selectionHits.length, watchHits.length);
   });
 
   // ---------- Selection highlighting ----------

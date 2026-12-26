@@ -86,11 +86,30 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   if (!message || message.type !== 'counts' || !sender.tab) return;
   const tabId = sender.tab.id;
   const frameId = sender.frameId ?? 0;
+  // Which document sent it: frame ids are reused (every top-level page is frame 0), so a
+  // late message from a page being left must not touch the page that replaced it.
+  const documentId = typeof sender.documentId === 'string' ? sender.documentId : undefined;
   restored.then(() => {
-    // A new top-level page: forget the previous page's frames.
+    if (message.gone) {
+      // The frame's document went away (iframe removed, page left, tab closed). Remove its
+      // entry only if it is still that document's, and never create an entry for it.
+      const frames = counts.get(tabId);
+      const entry = frames && frames.get(frameId);
+      if (!entry || (entry.documentId && documentId && entry.documentId !== documentId)) return;
+      frames.delete(frameId);
+      if (!frames.size) counts.delete(tabId);
+      saveCounts(tabId);
+      updateBadge(tabId);
+      return;
+    }
+    // A new top-level page (page-start.js, at document_start): forget the previous page's frames.
     if (message.top && message.reset) counts.delete(tabId);
     if (!counts.has(tabId)) counts.set(tabId, new Map());
-    counts.get(tabId).set(frameId, { selection: toCount(message.selection), watch: toCount(message.watch) });
+    counts.get(tabId).set(frameId, {
+      documentId,
+      selection: toCount(message.selection),
+      watch: toCount(message.watch),
+    });
     saveCounts(tabId);
     updateBadge(tabId);
   });

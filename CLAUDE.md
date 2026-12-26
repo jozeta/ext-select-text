@@ -50,7 +50,9 @@ validates JSON.
 - `manifest.json`: MV3 manifest. Popup and `options_ui` both point at `popup.html`. Content
   scripts run with `all_frames` + `match_origin_as_fallback`.
 - `background.js`: service worker. Badge (per-tab, per-frame match counts sent by content
-  scripts, mirrored in `storage.session` so a worker restart keeps them), `commands` next/previous-match → `navigate` message to frame 0, and the
+  scripts, mirrored in `storage.session` so a worker restart keeps them; each entry records the
+  sender's `documentId`, and a frame's `gone` message on `pagehide` only removes its own document's
+  entry, since frame ids are reused across pages), `commands` next/previous-match → `navigate` message to frame 0, and the
   "Add to watch list" context menu (uses `settings.addWatchEntry`). Exposes `handleCommand` and
   `addToWatchList` on `globalThis` for the e2e tests.
 - `page-start.js`: top frame only, `document_start`: tells the badge a new page is loading
