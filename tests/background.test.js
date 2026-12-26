@@ -156,8 +156,8 @@ test('top document: when frame 0 comes from a new document, stale frames go and 
   w.send(1, 7, { selection: 0, watch: 3 }, 'doc-B7');
   await w.settle();
   assert.equal(w.badge[1], '3');
-  // Back: page A comes back from the cache and its top frame reports.
-  w.send(1, 0, { selection: 0, watch: 2, top: true }, 'doc-A');
+  // Back: page A comes back from the cache and its top frame reports, flagged as restored.
+  w.send(1, 0, { selection: 0, watch: 2, top: true, restored: true }, 'doc-A');
   await w.settle();
   assert.equal(w.badge[1], '2', 'B\'s iframe is no longer counted');
   assert.deepEqual(JSON.parse(JSON.stringify(w.sent)), [[1, { type: 'recount' }]]);
@@ -184,4 +184,23 @@ test('top document: survives a service-worker restart', async () => {
   await second.settle();
   assert.equal(second.badge[1], '3', 'same top document after the restart: the iframe stays');
   assert.deepEqual(second.sent, []);
+});
+
+test('top document: a late report from the page being left is ignored', async () => {
+  const w = startWorker(fakeSession());
+  w.send(1, 0, { selection: 0, watch: 0, top: true, reset: true }, 'doc-A');
+  w.send(1, 0, { selection: 0, watch: 1, top: true }, 'doc-A');
+  // Navigation to B: B's reset arrives first, then A's debounced selection count arrives late.
+  w.send(1, 0, { selection: 0, watch: 0, top: true, reset: true }, 'doc-B');
+  w.send(1, 0, { selection: 4, watch: 1, top: true }, 'doc-A');
+  await w.settle();
+  assert.equal(w.badge[1], '', 'page B has no matches; A\'s late 4 must not show');
+  assert.deepEqual(w.sent, []);
+});
+
+test('top document: with no top page known yet, the first report is adopted', async () => {
+  const w = startWorker(fakeSession());
+  w.send(1, 0, { selection: 0, watch: 3, top: true }, 'doc-A');
+  await w.settle();
+  assert.equal(w.badge[1], '3');
 });

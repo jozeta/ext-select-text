@@ -116,14 +116,19 @@ chrome.runtime.onMessage.addListener((message, sender) => {
       updateBadge(tabId);
       return;
     }
-    // A different top-level page: a new one (page-start.js, at document_start) or one brought
-    // back by Back/Forward. Forget every frame of the page before, even ones whose "gone" never
-    // arrived (crashed renderer), and on a restore ask the live frames to report again.
-    if (frameId === 0 && documentId && topDocuments.get(tabId) !== documentId) {
+    // A different top-level page. It is adopted only when it says so: page-start.js's reset
+    // (a new page, at document_start) or the restored flag (Back/Forward cache). Then every
+    // frame of the page before is forgotten, even ones whose "gone" never arrived (crashed
+    // renderer), and on a restore the live frames are asked to report again. Any other report
+    // from an unknown top document is a late one from a page being left: ignore it. With no
+    // top page known yet (extension just updated, storage lost), adopt the first one.
+    const knownTop = topDocuments.get(tabId);
+    if (frameId === 0 && documentId && knownTop !== documentId) {
+      if (knownTop && !message.reset && !message.restored) return;
       counts.delete(tabId);
       topDocuments.set(tabId, documentId);
       saveTopDocument(tabId);
-      if (!message.reset) {
+      if (message.restored) {
         chrome.tabs.sendMessage(tabId, { type: 'recount' }).catch(() => { /* no content script */ });
       }
     } else if (message.top && message.reset) {

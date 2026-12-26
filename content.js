@@ -254,7 +254,15 @@
   // reports its counts again. No reset is needed: the page that was left removed
   // its own frames on pagehide.
   addEventListener('pageshow', (event) => {
-    if (event.persisted) reportCounts(selectionHits.length, watchHits.length);
+    if (!event.persisted) return;
+    if (isTop) {
+      // Tells the background this is the tab's top page again (it then asks every frame
+      // to recount, so iframes that reported before this message are counted too).
+      lastCounts = `${selectionHits.length}/${watchHits.length}`;
+      sendCounts({ selection: selectionHits.length, watch: watchHits.length, restored: true });
+    } else {
+      reportCounts(selectionHits.length, watchHits.length);
+    }
   });
 
   // ---------- Selection highlighting ----------

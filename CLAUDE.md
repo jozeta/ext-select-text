@@ -53,8 +53,9 @@ validates JSON.
   scripts, mirrored in `storage.session` so a worker restart keeps them; each entry records the
   sender's `documentId`, and a frame's `gone` message on `pagehide` only removes its own document's
   entry, since frame ids are reused across pages. It also remembers each tab's top `documentId`: when
-  frame 0 reports from a different document (new page, or Back/Forward restore) it drops the tab's
-  entries and, unless it's the `document_start` reset, sends `recount` to every frame), `commands` next/previous-match → `navigate` message to frame 0, and the
+  frame 0 reports from a different document with `reset` (page-start.js) or `restored` (a
+  back/forward-cache `pageshow`) it drops the tab's entries (and on `restored` sends `recount` to
+  every frame); other frame-0 reports from an unknown document are late ones and are ignored), `commands` next/previous-match → `navigate` message to frame 0, and the
   "Add to watch list" context menu (uses `settings.addWatchEntry`). Exposes `handleCommand` and
   `addToWatchList` on `globalThis` for the e2e tests.
 - `page-start.js`: top frame only, `document_start`: tells the badge a new page is loading
